@@ -305,6 +305,30 @@ class TestClosePromotion(TmpGitRepo):
 
 
 # ---------------------------------------------------------------------------
+# Inline Python in commands/*.sh actually runs
+# ---------------------------------------------------------------------------
+
+class TestInlinePython(unittest.TestCase):
+    """mr.sh built the MR body with `python3 - ARGS -c CODE`, which reads the
+    script from stdin and ignores CODE, so the body came out empty. The code
+    also had a syntax error nobody saw because it never ran."""
+
+    def test_no_stdin_script_with_dash_c(self):
+        import re
+        for f in sorted(COMMANDS_DIR.glob("*.sh")):
+            self.assertNotRegex(f.read_text(), re.compile(r"python3 - [^\n]*-c '"), f.name)
+
+    def test_inline_blocks_compile(self):
+        import re
+        blocks = 0
+        for f in sorted(COMMANDS_DIR.glob("*.sh")):
+            for m in re.finditer(r"python3 -c '(.*?)'", f.read_text(), re.S):
+                blocks += 1
+                compile(m.group(1), f.name, "exec")
+        self.assertGreater(blocks, 0)
+
+
+# ---------------------------------------------------------------------------
 # f-spec --tier — forced triage tier in refine mode
 # ---------------------------------------------------------------------------
 

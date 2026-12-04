@@ -221,7 +221,9 @@ TRIAGE_NOTE=$(engine triage "$SLUG" --mr-note 2>/dev/null || true)
 
 PLAN_TEXT=""
 if [ -f "$PLAN_JSON_FILE" ]; then
-  PLAN_TEXT=$(python3 - "$PLAN_JSON_FILE" "$SPEC_FILE" "$TRIAGE_NOTE" -c '
+  # `python3 -c CODE ARGS` — not `python3 - ARGS -c CODE`, which reads the script
+  # from stdin and treats -c as just another argument, so nothing ran.
+  PLAN_TEXT=$(python3 -c '
 import json, sys
 from pathlib import Path
 plan = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
@@ -240,7 +242,7 @@ ctx_match = re.search(r"(?ms)^## Implementation Context\s*\n+(.*?)(?=\n## |\Z)",
 context = ctx_match.group(1).strip() if ctx_match else ""
 
 targets = plan.get("target_files", [])
-target_lines = "\n".join(f"- `{t[\"path\"]}` - {t.get(\"change\", \"\")}" for t in targets)
+target_lines = "\n".join("- `" + t["path"] + "` - " + t.get("change", "") for t in targets)
 
 risk_lines = ""
 risk = plan.get("risk_signals", {})
@@ -269,7 +271,7 @@ body = f"""## Description
 - [ ] Self-review completed
 """
 print(body)
-')
+' "$PLAN_JSON_FILE" "$SPEC_FILE" "$TRIAGE_NOTE")
 else
   PLAN_TEXT="No plan file found."
   [ -n "$TRIAGE_NOTE" ] && PLAN_TEXT="$PLAN_TEXT"$'\n\n'"$TRIAGE_NOTE"
