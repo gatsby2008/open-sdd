@@ -17,7 +17,7 @@ One-sentence description of what this feature does.
 ## Behavior
 
 1. **B1** — Detailed, testable behavioral requirement. Each Behavior keeps a stable
-   id (`B1`, `B2`, …) that tests reference with a `spec: B<n>` tag.
+   id (`B1`, `B2`, …) that tests reference with a `spec: <slug>#B<n>` tag.
 
 For UI features: describe visual states (loading, empty, error, success),
 user interactions, and responsive behavior.

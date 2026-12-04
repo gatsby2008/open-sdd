@@ -134,7 +134,8 @@ Implement the next focused change from the spec.
    truth; without one, discover targets from the spec with targeted grep/find.
 2. Implement one focused change — read only required files.
 3. Create/update tests for every changed behavior; tag each test with the
-   Behavior id(s) it verifies (`// spec: B2`) when the spec has ids.
+   Behavior id(s) it verifies, qualified by the slug (`// spec: <slug>#B2`), when
+   the spec has ids. A bare `spec: B2` does not count — every spec has a B2.
 4. Run individual tests — bounded retry (2 attempts direct, 1 setup). On
    persistent failure, append to `_progress/escalations.md` (REF § Escalation
    format) and stop.
@@ -146,7 +147,7 @@ Implement the next focused change from the spec.
 
 1. Run `bash commands/commit.sh` — it stages changes, runs the strict
    test-coverage gate, and prints the context plus the advisory spec-conformance
-   line (Behavior ids with no `spec: B<n>`-tagged test added on the branch — never
+   line (Behavior ids with no `spec: <slug>#B<n>`-tagged test added on the branch — never
    blocks). On a **high-risk** pipeline whose diff has no audit receipt, it also
    asks for `/f-code-review --auditor`; record the verdict with `engine.cli
    audit-record`. Advisory: a FAIL is surfaced, never blocks, and `/f-auto` does
@@ -177,7 +178,8 @@ Implement the next focused change from the spec.
 ### /f-close [--promote '<json>' | --no-promote]
 
 1. Run `bash commands/close.sh`. It refuses when `.specwork/` belongs to another
-   branch.
+   branch. When the spec was never published to `docs/specs/<slug>-spec.md` it
+   prints an `⚠ Spec not published` warning — relay it to the user; it never blocks.
 2. When a spec exists (interactive only), the first pass prints its Safe
    Constraints and resolved OQs and stops without deleting anything: propose at
    most 4 durable rules, ask the user, then re-run `/f-close --promote '<json>'`

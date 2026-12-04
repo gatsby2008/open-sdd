@@ -245,7 +245,8 @@ feedback).
   - Unresolved Open Questions in spec.md or plan.md
   - high-risk pipeline with no plan (`/f-spec --tier` can re-tier it)
   - plan.md exists and is stale (newer spec.md)
-- Tags each test with the Behavior id(s) it verifies (`// spec: B2`)
+- Tags each test with the Behavior id(s) it verifies, qualified by the slug
+  (`// spec: <slug>#B2`) — ids are only unique within one spec
 - Complexity assessment at the end:
   - Low/isolated → `/f-commit`
   - High/multi-layer → `/f-test-design`
@@ -269,7 +270,8 @@ feedback).
 - Generates a semantic commit message from spec title + optional ticket ref
 - User approves before commit
 - **Strict test-coverage gate**; does **not** run `check.sh` (that gates the push)
-- Advisory: spec-conformance line (Behaviors with no tagged test) and, on
+- Advisory: spec-conformance line (Behaviors with no `spec: <slug>#B<n>`-tagged
+  test; a bare `spec: B<n>` doesn't count and gets a warning to add the slug) and, on
   high-risk pipelines, the `/f-code-review --auditor` request (once per diff)
 
 ### /f-code-review (optional)
@@ -317,6 +319,8 @@ feedback).
 ### /f-close [--promote '\<json\>' | --no-promote]
 
 - Refuses when `.specwork/` belongs to another branch
+- Warns (never blocks) when the spec was never published to
+  `docs/specs/<slug>-spec.md` — the spec and its test tags would be left without a record
 - First pass (interactive, spec present): prints the spec's Safe Constraints and
   resolved Open Questions and stops — nothing deleted — so the agent can propose
   up to 4 durable rules; approved ones are appended to `.claude/rules/*.md` with a

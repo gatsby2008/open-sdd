@@ -66,6 +66,19 @@ fi
 # (approved rules) or --no-promote.
 
 SPEC_FILE=".specwork/_spec/${RECORDED_SLUG}-spec.md"
+
+# The spec is the only record of the change, and tests tagged
+# `spec: <slug>#B<n>` point at its published copy. Warn — never block — when
+# /f-mr never published it. Printed on both passes, before anything is deleted.
+warn_unpublished_spec() {
+  [ -f "$SPEC_FILE" ] || return 0
+  [ -f "docs/specs/${RECORDED_SLUG}-spec.md" ] && return 0
+  echo "⚠ Spec not published: docs/specs/${RECORDED_SLUG}-spec.md does not exist. Closing deletes the"
+  echo "  only copy, and tests tagged \`spec: ${RECORDED_SLUG}#B<n>\` will point at nothing."
+  echo "  Publish it with /f-mr, or keep a copy with /doc-spec ${SPEC_FILE}."
+  echo ""
+}
+
 PROMOTE_JSON=""
 PROMOTE_DECIDED=""
 while [ $# -gt 0 ]; do
@@ -77,6 +90,7 @@ while [ $# -gt 0 ]; do
 done
 
 if [ -z "$PROMOTE_DECIDED" ] && [ "${SDD_NON_INTERACTIVE:-0}" != "1" ] && [ -f "$SPEC_FILE" ]; then
+  warn_unpublished_spec
   echo "==================================================="
   echo " PROMOTE DURABLE RULES (before closing)"
   echo "==================================================="
@@ -146,6 +160,7 @@ fi
 
 echo "Closing feature pipeline on branch '$BRANCH' ..."
 echo ""
+warn_unpublished_spec
 
 # ---- revert all local changes -----------------------------------------------
 

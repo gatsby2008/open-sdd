@@ -318,8 +318,8 @@ Rules:
    \`- [ ] **#N** <question>\`. List every unresolved ambiguity
    you would otherwise have to guess.
 5. Each ## Behavior item starts with a stable id: \`1. **B1** — <behavior>\`,
-   numbered B1, B2, … in order. Tests reference these ids (\`spec: B<n>\`)
-   and /f-commit reports any id no test covers.
+   numbered B1, B2, … in order. Tests reference these ids qualified by the
+   slug (\`spec: ${SLUG}#B<n>\`) and /f-commit reports any id no test covers.
 6. NEVER touch .specwork/_spec/${SLUG}-source.md — it is immutable.
 7. Do not write a ## Triage section. Only triage.sh writes or removes it
    (it records a tier forced with /f-spec --tier).

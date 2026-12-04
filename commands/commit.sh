@@ -76,7 +76,8 @@ engine coverage-check "$SLUG" || die "Test-coverage gate failed. Add tests or wa
 
 # ---- spec conformance (advisory) --------------------------------------------
 # Lists the spec's Behavior ids (B1, B2, …) that no test added on this branch
-# tags with `spec: B<n>`. Never blocks; silent for specs without ids.
+# tags with `spec: <slug>#B<n>`; a bare `spec: B<n>` doesn't count and gets its
+# own warning. Never blocks; silent for specs without ids.
 [ -n "$SLUG" ] && engine conformance-check "$SLUG"
 
 # ---- high-risk auditor (advisory) -------------------------------------------

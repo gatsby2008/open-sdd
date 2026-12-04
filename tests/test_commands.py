@@ -303,6 +303,24 @@ class TestClosePromotion(TmpGitRepo):
         self.assertFalse(Path("rules").exists())
         self.assertFalse(Path(".specwork").exists())
 
+    def test_unpublished_spec_warns_on_both_passes_and_never_blocks(self):
+        first = self._run_close([])
+        self.assertIn("⚠ Spec not published: docs/specs/x-spec.md does not exist", first.stdout)
+        self.assertIn("`spec: x#B<n>`", first.stdout)
+        second = self._run_close(["--no-promote"])
+        self.assertEqual(second.returncode, 0, second.stderr)
+        self.assertIn("⚠ Spec not published", second.stdout)
+        self.assertFalse(Path(".specwork").exists())
+
+    def test_published_spec_does_not_warn(self):
+        Path("docs/specs").mkdir(parents=True)
+        Path("docs/specs/x-spec.md").write_text(self.SPEC)
+        subprocess.run(["git", "add", "docs"], check=True)
+        subprocess.run(["git", "commit", "-q", "-m", "publish spec"], check=True)
+        r = self._run_close(["--no-promote"])
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("Spec not published", r.stdout)
+
 
 # ---------------------------------------------------------------------------
 # Inline Python in commands/*.sh actually runs
