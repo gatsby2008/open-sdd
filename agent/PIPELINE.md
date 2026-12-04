@@ -104,10 +104,12 @@ with no arguments is a strict no-op (no write, no timestamp bump).
 
 **Forcing the tier:** triage reads keywords, so it can misfire ("does not publish to
 Kafka" still matches `kafka` → high-risk). `--tier <trivial|focused|standard|high-risk>
-"<reason>"` forces the tier: stored as an `override` block in `path.json` (with the
-automatic tier and reason), sticky across later triage runs; `--tier auto` drops it.
-The reason is mandatory. In refine mode it applies immediately without touching the
-spec (`--tier` alone exits after forcing); in draft mode the triage run applies it.
+"<reason>"` forces the tier, recorded in a `## Triage` section at the end of the spec (published
+with it, so it outlives `/f-close`) and mirrored in `path.json`; sticky across later
+triage runs; `--tier auto` drops it. The reason is mandatory. In refine mode it applies
+immediately (`--tier` alone exits after forcing); in draft mode the triage run applies
+it. Only triage writes `## Triage` — never draft or edit it; refine keeps it verbatim
+and last. REF § /f-spec — forcing the tier.
 
 ### /f-plan (optional; required for high-risk)
 
@@ -132,7 +134,8 @@ Implement the next focused change from the spec.
    truth; without one, discover targets from the spec with targeted grep/find.
 2. Implement one focused change — read only required files.
 3. Create/update tests for every changed behavior; tag each test with the
-   Behavior id(s) it verifies (`// spec: B2`) when the spec has ids.
+   Behavior id(s) it verifies, qualified by the slug (`// spec: <slug>#B2`), when
+   the spec has ids. A bare `spec: B2` does not count — every spec has a B2.
 4. Run individual tests — bounded retry (2 attempts direct, 1 setup). On
    persistent failure, append to `_progress/escalations.md` (REF § Escalation
    format) and stop.
@@ -144,7 +147,7 @@ Implement the next focused change from the spec.
 
 1. Run `bash commands/commit.sh` — it stages changes, runs the strict
    test-coverage gate, and prints the context plus the advisory spec-conformance
-   line (Behavior ids with no `spec: B<n>`-tagged test added on the branch — never
+   line (Behavior ids with no `spec: <slug>#B<n>`-tagged test added on the branch — never
    blocks). On a **high-risk** pipeline whose diff has no audit receipt, it also
    asks for `/f-code-review --auditor`; record the verdict with `engine.cli
    audit-record`. Advisory: a FAIL is surfaced, never blocks, and `/f-auto` does
@@ -175,7 +178,8 @@ Implement the next focused change from the spec.
 ### /f-close [--promote '<json>' | --no-promote]
 
 1. Run `bash commands/close.sh`. It refuses when `.specwork/` belongs to another
-   branch.
+   branch. When the spec was never published to `docs/specs/<slug>-spec.md` it
+   prints an `⚠ Spec not published` warning — relay it to the user; it never blocks.
 2. When a spec exists (interactive only), the first pass prints its Safe
    Constraints and resolved OQs and stops without deleting anything: propose at
    most 4 durable rules, ask the user, then re-run `/f-close --promote '<json>'`

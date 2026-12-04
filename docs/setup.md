@@ -102,6 +102,22 @@ What it *should not* do:
 - Mutate working state (no commits, no `git push`, no schema migrations).
 - Run optional/slow workflows that aren't in CI.
 
+**Test reports (recommended).** When `check.sh` fails, `/f-mr` may repair the
+code and re-run it. It accepts the green only if every test that ran on the
+failing run ran again, and reads that from the JUnit XML reports the run wrote.
+That catches a test excluded by any route (a build-file line, a script edit, a
+tag) and not only the patterns the diff guard knows. Gradle and Maven write these
+reports by default (`build/test-results/`, `target/surefire-reports/`). Other
+runners need a reporter, written to a **gitignored** path (an untracked report
+would show up as part of the repair to commit):
+
+- pytest: `python3 -m pytest --junitxml=build/test-results/pytest/junit.xml`
+- jest: the `jest-junit` reporter, with its output under `build/test-results/`
+
+Any `*.xml` under a `test-results/`, `surefire-reports/` or `failsafe-reports/`
+directory, or named `TEST-*.xml` / `junit*.xml`, counts. Without reports the
+repair loop still runs, with the diff guard only.
+
 **Windows:** the file is bash. Run it through Git Bash or WSL2; the Gradle
 / Maven / npm CLIs invoked inside work identically from those shells.
 

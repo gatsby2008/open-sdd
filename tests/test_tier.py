@@ -125,6 +125,137 @@ class TestTierOverride(TierCase):
             tier.apply_override({"ticket_type": "focused"}, "focused", "  ")
 
 
+class TestOverrideLivesInSpec(TierCase):
+    """The override is recorded in the spec's ## Triage section, so it is
+    published with the spec and survives /f-close wiping path.json."""
+
+    SPEC = Path(".specwork/_spec/x-spec.md")
+
+    def spec_text(self):
+        return self.SPEC.read_text()
+
+    def mr_note(self):
+        env = {**os.environ, "PYTHONPATH": str(REPO_ROOT)}
+        return subprocess.run(["python3", "-m", "engine.cli", "triage", "x", "--mr-note"],
+                              capture_output=True, text=True, env=env)
+
+    def test_force_writes_triage_section_last(self):
+        self.spec(KAFKA_SPEC)
+        self.triage("--tier", "focused", "negated Kafka\n mention")
+        text = self.spec_text()
+        self.assertTrue(text.startswith(KAFKA_SPEC.rstrip("\n")))
+        self.assertTrue(text.rstrip().endswith(
+            "- **Automatic reason**: high-risk keywords: event, kafka · 1 layer(s): controller · ~2 files expected"))
+        self.assertIn("\n## Triage\n", text)
+        self.assertIn("- **Override**: focused", text)
+        self.assertIn("- **Reason**: negated Kafka mention", text)
+        self.assertIn("- **Automatic tier**: high-risk", text)
+
+    def test_spec_alone_keeps_the_override(self):
+        # path.json wiped (/f-close, or a fresh checkout of the spec): the spec
+        # section alone re-applies the override.
+        self.spec(KAFKA_SPEC)
+        self.triage("--tier", "standard", "no eventing")
+        Path(".specwork/_state/x-path.json").unlink()
+        self.assertEqual(self.triage().returncode, 0)
+        d = self.path_json()
+        self.assertEqual(d["ticket_type"], "standard")
+        self.assertEqual(d["override"]["reason"], "no eventing")
+        self.assertEqual(d["override"]["auto_tier"], "high-risk")
+
+    def test_spec_wins_over_path_json(self):
+        self.spec(KAFKA_SPEC)
+        self.triage("--tier", "standard", "from spec")
+        p = Path(".specwork/_state/x-path.json")
+        data = json.loads(p.read_text())
+        data["override"] = {"tier": "trivial", "reason": "stale state"}
+        p.write_text(json.dumps(data))
+        self.triage()
+        self.assertEqual(self.path_json()["override"]["reason"], "from spec")
+
+    def test_path_json_only_override_is_copied_into_spec(self):
+        self.spec(KAFKA_SPEC)
+        Path(".specwork/_state/x-path.json").write_text(json.dumps(
+            {"id": "x", "override": {"tier": "focused", "reason": "legacy reason"}}))
+        self.triage()
+        self.assertEqual(self.path_json()["ticket_type"], "focused")
+        self.assertIn("- **Reason**: legacy reason", self.spec_text())
+
+    def test_tier_auto_removes_triage_section(self):
+        self.spec(KAFKA_SPEC)
+        self.triage("--tier", "focused", "x")
+        self.triage("--tier", "auto")
+        self.assertEqual(self.spec_text(), KAFKA_SPEC.rstrip("\n") + "\n")
+        self.triage()  # and it does not come back from path.json
+        self.assertEqual(self.path_json()["ticket_type"], "high-risk")
+
+    def test_rerun_without_override_leaves_spec_untouched(self):
+        self.spec(KAFKA_SPEC)
+        before = self.SPEC.stat().st_mtime_ns
+        self.triage()
+        self.assertEqual(self.spec_text(), KAFKA_SPEC)
+        self.assertEqual(self.SPEC.stat().st_mtime_ns, before)
+
+    def test_override_keeps_mtime_and_spec_write_timestamp(self):
+        self.spec(KAFKA_SPEC)
+        os.utime(self.SPEC, ns=(1_000_000_000, 1_000_000_000))
+        state_before = Path(".specwork/_state/x-state.json").read_text()
+        self.triage("--tier", "focused", "x")
+        self.assertIn("## Triage", self.spec_text())
+        self.assertEqual(self.SPEC.stat().st_mtime_ns, 1_000_000_000)
+        state_after = json.loads(Path(".specwork/_state/x-state.json").read_text())
+        self.assertEqual(state_after.get("spec_write_timestamp"),
+                         json.loads(state_before).get("spec_write_timestamp"))
+
+    def test_reason_does_not_feed_classification(self):
+        self.spec(TRIVIAL_SPEC)
+        self.triage("--tier", "focused", "touches the Kafka publisher")
+        self.triage()
+        self.assertEqual(self.path_json()["override"]["auto_tier"], "trivial")
+
+    def test_malformed_section_is_reported_not_overwritten(self):
+        bad = KAFKA_SPEC + "## Triage\n\n- **Override**: low\n- **Reason**: hand edit\n"
+        self.spec(bad)
+        r = self.triage()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("malformed ## Triage", r.stderr)
+        self.assertEqual(self.spec_text(), bad)
+        self.assertEqual(self.path_json()["ticket_type"], "high-risk")
+        self.assertNotIn("override", self.path_json())
+
+    def test_section_before_other_headings_is_moved_to_the_end(self):
+        self.spec(KAFKA_SPEC.replace("## Open Questions",
+                                     "## Triage\n\n- **Override**: standard\n- **Reason**: y\n\n## Open Questions"))
+        self.triage()
+        text = self.spec_text()
+        self.assertEqual(text.count("## Triage"), 1)
+        self.assertLess(text.index("## Open Questions"), text.index("## Triage"))
+        self.assertEqual(self.path_json()["override"]["reason"], "y")
+
+    def test_mr_note_names_the_override(self):
+        self.spec(KAFKA_SPEC)
+        self.triage("--tier", "focused", "negated Kafka mention")
+        before = self.spec_text()
+        r = self.mr_note()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout.strip(),
+                         "- Triage override: `focused` (classifier: `high-risk` — "
+                         "high-risk keywords: event, kafka · 1 layer(s): controller · ~2 files expected). "
+                         "Reason: negated Kafka mention")
+        self.assertEqual(self.spec_text(), before)  # read-only
+
+    def test_mr_note_is_empty_without_override(self):
+        self.spec(KAFKA_SPEC)
+        self.triage()
+        r = self.mr_note()
+        self.assertEqual((r.returncode, r.stdout), (0, ""))
+        self.assertEqual(tier.mr_note("## Triage\n\n- **Override**: bogus\n"), "")
+
+    def test_mr_note_without_a_spec_is_silent(self):
+        r = self.mr_note()
+        self.assertEqual((r.returncode, r.stdout), (0, ""))
+
+
 class TestPlanRequiredGate(TierCase):
     def test_high_risk_without_plan_is_blocked(self):
         self.spec(KAFKA_SPEC)

@@ -210,7 +210,10 @@ feedback).
   never modifies git state
 - Gives each `## Behavior` item a stable id (`B1`, `B2`, …) and never renumbers
 - `--tier <trivial|focused|standard|high-risk|auto> "<reason>"` forces the triage
-  tier when the keyword classifier misjudged it (sticky; `auto` drops it)
+  tier when the keyword classifier misjudged it (sticky; `auto` drops it). The
+  override and its reason are recorded in the spec's `## Triage` section, so they
+  are published with the spec and outlive `/f-close`; nothing else in the spec
+  changes and the plan does not go stale. `/f-mr` shows it in the MR description
 
 ### /f-plan *(optional)*
 
@@ -242,7 +245,8 @@ feedback).
   - Unresolved Open Questions in spec.md or plan.md
   - high-risk pipeline with no plan (`/f-spec --tier` can re-tier it)
   - plan.md exists and is stale (newer spec.md)
-- Tags each test with the Behavior id(s) it verifies (`// spec: B2`)
+- Tags each test with the Behavior id(s) it verifies, qualified by the slug
+  (`// spec: <slug>#B2`) — ids are only unique within one spec
 - Complexity assessment at the end:
   - Low/isolated → `/f-commit`
   - High/multi-layer → `/f-test-design`
@@ -266,7 +270,8 @@ feedback).
 - Generates a semantic commit message from spec title + optional ticket ref
 - User approves before commit
 - **Strict test-coverage gate**; does **not** run `check.sh` (that gates the push)
-- Advisory: spec-conformance line (Behaviors with no tagged test) and, on
+- Advisory: spec-conformance line (Behaviors with no `spec: <slug>#B<n>`-tagged
+  test; a bare `spec: B<n>` doesn't count and gets a warning to add the slug) and, on
   high-risk pipelines, the `/f-code-review --auditor` request (once per diff)
 
 ### /f-code-review (optional)
@@ -294,7 +299,7 @@ feedback).
 - **Host detection**: creates the MR on the *project's own* remote — `gh` for GitHub, `glab` for GitLab. Override with `OPEN_SDD_MR_PROVIDER=github|gitlab` (needed for self-hosted GitLab)
 - **Pre-push validation**: runs `commands/check.sh` before every push — the only
   place it runs (after an auto-rebase, the run that followed the rebase counts)
-  - Tests fail → does not push; opens a **repair loop**. The agent asks first (`/f-auto` doesn't), fixes the code and re-runs `/f-mr`; `mr.sh` guards and counts each attempt (max 3): no edits to `check.sh` or test configs, no changes to existing tests, no skips. Green → `NOT PUSHED YET` (rc 1): `git add` the listed paths (new files included), `/f-commit`, then `/f-mr`. Still red, declined, or rejected → stops
+  - Tests fail → does not push; opens a **repair loop**. The agent asks first (`/f-auto` doesn't), fixes the code and re-runs `/f-mr`; `mr.sh` guards and counts each attempt (max 3): no edits to `check.sh` or test configs, no changes to existing tests, no skips; every test that ran on the failing run must run again (JUnit reports); re-checking unchanged content is free but capped at two in a row, and a pass on it is reported as a flaky suite in the MR. Green → `NOT PUSHED YET` (rc 1): `git add` the listed paths (new files included), `/f-commit`, then `/f-mr`. Still red, declined, or rejected → stops
   - Runs before the `gh`/`glab` checks, so a red build can be repaired without the host CLI set up
 - Builds concise MR title and description from spec + commits
 - Pushes branch and creates or updates the MR
@@ -314,6 +319,8 @@ feedback).
 ### /f-close [--promote '\<json\>' | --no-promote]
 
 - Refuses when `.specwork/` belongs to another branch
+- Warns (never blocks) when the spec was never published to
+  `docs/specs/<slug>-spec.md` — the spec and its test tags would be left without a record
 - First pass (interactive, spec present): prints the spec's Safe Constraints and
   resolved Open Questions and stops — nothing deleted — so the agent can propose
   up to 4 durable rules; approved ones are appended to `.claude/rules/*.md` with a

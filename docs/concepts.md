@@ -30,12 +30,12 @@ Each gate **aborts with no writes** rather than guessing.
 | Gate | Where | Rule |
 |---|---|---|
 | **Open Questions** | `/f-plan`, `/f-implement`, `/f-handoff` | Any unchecked `- [ ]` in `spec.md` (or `plan.md`) blocks the step |
-| **Plan required** | `/f-implement` | A **high-risk** pipeline with no plan blocks the step (`PLAN_REQUIRED`). A tier forced with `/f-spec --tier <tier> "<reason>"` wins over the automatic one, in both directions |
+| **Plan required** | `/f-implement` | A **high-risk** pipeline with no plan blocks the step (`PLAN_REQUIRED`). A tier forced with `/f-spec --tier <tier> "<reason>"` wins over the automatic one, in both directions; the override, its reason and the automatic tier are recorded in the spec's `## Triage` section (mirrored under `override` in `path.json`) |
 | **Plan staleness** | `/f-implement` | If `plan.md` exists and the spec is newer, the step blocks. Staleness is tracked by **`spec_write_timestamp`** in `state.json`, not filesystem mtime (so `/f-pause`/`/f-resume` stashing can't produce false negatives). Re-run `/f-plan`, or delete `plan.md` to fall back to inline discovery |
 | **Test coverage** | `/f-commit` | A changed production class with no matching test blocks the commit; waive a class with no testable surface (with a reason) in the coverage-waivers file |
 | **Quality (`check.sh`)** | `/f-mr` | The project's test suite must pass before every push. `/f-commit` does not run it. On red, `/f-mr` offers a guarded repair loop (below) |
 | **Empty-MR** | `/f-mr` | Aborts on the default branch or when the branch has no commits beyond its base |
-| **Spec conformance** *(advisory)* | `/f-commit` | Lists Behavior ids (`B1`, `B2`, …) with no test tagged `spec: B<n>` in the lines added on the branch. Never blocks |
+| **Spec conformance** *(advisory)* | `/f-commit` | Lists Behavior ids (`B1`, `B2`, …) with no test tagged `spec: <slug>#B<n>` in the lines added on the branch. A tag naming another slug doesn't count, and neither does a bare `spec: B<n>` — it gets a warning to add the slug. Never blocks |
 | **High-risk auditor** *(advisory)* | `/f-commit` | On high-risk pipelines, asks for `/f-code-review --auditor` once per distinct diff and stores the verdict in `_review/<slug>-audit.json`. Never blocks |
 
 The rows marked *(advisory)* only report. `/f-spec` also **warns** (does not block)
@@ -54,10 +54,18 @@ config (`pytest.ini`, `conftest.py`, `jest.config.*` …), an added line that
 excludes tests in a build file (`pyproject.toml`, `package.json`, `pom.xml` …),
 any removed or modified line in an existing test file, a deleted or renamed test
 file, and any added skip/disable/focus marker (`@Disabled`, `skipif`,
-`assumeTrue(`, `it.only(` …). New tests and new assertions are allowed. A green
-repair is committed with `/f-commit` before the push. This raises the bar rather
-than being tamper-proof: a raw `git push` or `repair-reset` gets past it, and the
-guard cannot see production code that special-cases a test's inputs.
+`assumeTrue(`, `it.only(` …). New tests and new assertions are allowed.
+On top of that shape check, the loop checks the outcome: every test the failing
+run executed, per its JUnit XML reports, must execute again and not be skipped
+(`engine/testrun.py`; see setup for runners that need a reporter). An exclusion
+written in a way the guard doesn't know still shows up as a missing test.
+Re-checking unchanged content is free but capped at two re-runs in a row, and a
+pass on unchanged content is reported as a flaky suite in the MR description. A
+red run also marks `repair_pending` in the pipeline's `state.json`, so deleting
+the loop's state reads as tampering instead of "no loop". A green repair is
+committed with `/f-commit` before the push. This raises the bar rather than being
+tamper-proof: a raw `git push`, `repair-reset` or an edit to the state files gets
+past it, and the guard cannot see production code that special-cases a test's inputs.
 
 ---
 
@@ -114,6 +122,23 @@ executor doesn't repeat failed attempts. This is what makes
 > `.specwork/` is **transient runtime state** and must never be committed —
 > `/f-start` enforces this by appending it to `.gitignore` on first run. `.opensdd/`
 > (the per-project config) **is** committed.
+
+### A spec is a change contract, not living documentation
+
+`spec.md` describes **one change**: it is drafted, refined and implemented within a
+feature and frozen when the MR merges. It is never updated by later features, so
+it is not "the current spec of capability X". What outlives the feature:
+
+- **Durable invariants** → the shared rules (`rules/*.md`, legacy
+  `.claude/rules/*.md`), promoted by `/f-close`. These are what every later
+  pipeline reads.
+- **History** → `docs/specs/<slug>-spec.md` and the spec registry, published by
+  `/f-mr`. Query it with `/doc-ask type:spec`.
+
+Behavior ids (`B1`, `B2`, …) are unique only within one spec, so tests tag them
+with the slug — `spec: <slug>#B2` — and the tag still resolves to
+`docs/specs/<slug>-spec.md` months later. `/f-close` warns when that file is
+missing, since the tags would then point at a spec that no longer exists.
 
 ### `_progress/` — execution memory
 

@@ -303,6 +303,48 @@ class TestClosePromotion(TmpGitRepo):
         self.assertFalse(Path("rules").exists())
         self.assertFalse(Path(".specwork").exists())
 
+    def test_unpublished_spec_warns_on_both_passes_and_never_blocks(self):
+        first = self._run_close([])
+        self.assertIn("⚠ Spec not published: docs/specs/x-spec.md does not exist", first.stdout)
+        self.assertIn("`spec: x#B<n>`", first.stdout)
+        second = self._run_close(["--no-promote"])
+        self.assertEqual(second.returncode, 0, second.stderr)
+        self.assertIn("⚠ Spec not published", second.stdout)
+        self.assertFalse(Path(".specwork").exists())
+
+    def test_published_spec_does_not_warn(self):
+        Path("docs/specs").mkdir(parents=True)
+        Path("docs/specs/x-spec.md").write_text(self.SPEC)
+        subprocess.run(["git", "add", "docs"], check=True)
+        subprocess.run(["git", "commit", "-q", "-m", "publish spec"], check=True)
+        r = self._run_close(["--no-promote"])
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("Spec not published", r.stdout)
+
+
+# ---------------------------------------------------------------------------
+# Inline Python in commands/*.sh actually runs
+# ---------------------------------------------------------------------------
+
+class TestInlinePython(unittest.TestCase):
+    """mr.sh built the MR body with `python3 - ARGS -c CODE`, which reads the
+    script from stdin and ignores CODE, so the body came out empty. The code
+    also had a syntax error nobody saw because it never ran."""
+
+    def test_no_stdin_script_with_dash_c(self):
+        import re
+        for f in sorted(COMMANDS_DIR.glob("*.sh")):
+            self.assertNotRegex(f.read_text(), re.compile(r"python3 - [^\n]*-c '"), f.name)
+
+    def test_inline_blocks_compile(self):
+        import re
+        blocks = 0
+        for f in sorted(COMMANDS_DIR.glob("*.sh")):
+            for m in re.finditer(r"python3 -c '(.*?)'", f.read_text(), re.S):
+                blocks += 1
+                compile(m.group(1), f.name, "exec")
+        self.assertGreater(blocks, 0)
+
 
 # ---------------------------------------------------------------------------
 # f-spec --tier — forced triage tier in refine mode
@@ -332,13 +374,21 @@ class TestSpecTier(TmpGitRepo):
         return subprocess.run(["bash", str(COMMANDS_DIR / "spec.sh")] + args,
                               capture_output=True, text=True, cwd=str(self.repo), env=env, timeout=15)
 
-    def test_tier_only_forces_tier_and_leaves_spec_untouched(self):
+    def test_tier_only_records_the_override_and_leaves_the_rest_of_the_spec(self):
+        state_before = Path(".specwork/_state/x-state.json").read_text()
         r = self._run_spec(["--tier", "focused", "read-only"])
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("Tier forced", r.stdout)
         data = json.loads(Path(".specwork/_state/x-path.json").read_text())
         self.assertEqual(data["override"]["tier"], "focused")
-        self.assertEqual(Path(".specwork/_spec/x-spec.md").read_text(), self.SPEC)
+        spec = Path(".specwork/_spec/x-spec.md").read_text()
+        body, triage = spec.split("## Triage", 1)
+        self.assertEqual(body, self.SPEC)
+        self.assertIn("- **Override**: focused", triage)
+        self.assertIn("- **Reason**: read-only", triage)
+        # Forcing the tier is not a spec edit: spec_write_timestamp is not bumped.
+        self.assertEqual(json.loads(Path(".specwork/_state/x-state.json").read_text()).get("spec_write_timestamp"),
+                         json.loads(state_before).get("spec_write_timestamp"))
 
     def test_tier_without_reason_is_rejected(self):
         r = self._run_spec(["--tier", "focused"])

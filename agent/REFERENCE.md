@@ -144,6 +144,43 @@ Commit discipline: one logical change per commit. Examples:
       In refine mode where `plan.md` already exists, flag it as stale
       and recommend `/f-plan` first.
 
+## /f-spec — forcing the tier
+
+`/f-spec --tier <trivial|focused|standard|high-risk> "<reason>"` runs
+`commands/triage.sh <slug> --tier …`. The forced tier drives `ticket_type`,
+`recommended_path`, `skip` and `/f-implement`'s plan-required gate, both ways.
+
+- **The spec is the record.** Triage appends a `## Triage` section to the spec
+  with the forced tier, the reason, and the automatic tier and its reason. `/f-mr`
+  publishes the spec to `docs/specs/`, so "why did this skip the plan?" still has
+  an answer after `/f-close` wipes `.specwork/`. `path.json` mirrors it under
+  `override` (`tier`, `reason`, `auto_tier`, `auto_reason`) for the gates.
+
+  ```markdown
+  ## Triage
+
+  <!-- Written by /f-spec --tier; remove with /f-spec --tier auto. Do not edit by hand. -->
+
+  - **Override**: focused
+  - **Reason**: Behavior only states the change does NOT publish to Kafka
+  - **Automatic tier**: high-risk
+  - **Automatic reason**: high-risk keywords: kafka
+  ```
+
+- Writing the section restores the spec's mtime and never bumps
+  `spec_write_timestamp`, so forcing the tier never marks a plan stale. The
+  classifier reads only `## Behavior`, `## Implementation Context` and
+  `## Expected Change Scope`, so the reason never feeds the keyword match.
+- Sticky: a later triage run without `--tier` re-applies the override in the
+  spec. If the spec has no `## Triage` section (a re-drafted spec, or an override
+  recorded before it lived in the spec), the one in `path.json` is re-applied and
+  copied back into the spec. `--tier auto` removes it from both.
+- A malformed `## Triage` section (unknown tier, empty reason) is reported on
+  stderr, ignored, and left as is — re-run `--tier` to rewrite it.
+- `/f-mr` adds one line about the override to the MR description
+  (`engine.cli triage <slug> --mr-note`, read-only, empty without an override),
+  so the reviewer sees when the plan or the high-risk steps were skipped.
+
 ## /f-pause
 
 Stash all work including `.specwork/` artifacts without switching branches. Use when context-switching away mid-pipeline.
@@ -288,10 +325,20 @@ only command that pushes — holds the loop in code through `engine/repair.py`:
 state in the git dir, one file per branch (`.git/open-sdd-repair-<branch>-<hash>.json`,
 never committed), a guard re-run on every `/f-mr` run while the loop is open and an
 attempt counted whenever the content changed since the last red check (re-running
-on the same content is free),
-no rebase while it is open, and no push until it closes green. It raises the bar;
-it is not tamper-proof (a raw `git push` or `repair-reset` gets past it). State left
-by deleted branches is pruned whenever a new loop opens.
+on the same content is free, at most twice in a row — then it stops; and a pass on
+that unchanged content is reported as a flaky suite in the MR description),
+no rebase while it is open, and no push until it closes green. A red run also leaves
+a `repair_pending` marker in the pipeline's `.specwork/_state/<slug>-state.json`, so
+loop state that goes missing reads as tampering, not as "no loop". It raises the bar;
+it is not tamper-proof (a raw `git push`, `repair-reset` or an edit to the state files
+gets past it — open-sdd has no tool hooks). State left by deleted branches is pruned
+whenever a new loop opens.
+
+**Outcome check.** `green` also compares what ran: every test the failing run(s)
+executed, per their JUnit XML reports (`engine/testrun.py`), must have executed again
+and not be skipped, and a run that stops writing reports is rejected. Only reports
+written since the run started (`repair-pre` notes it on every `/f-mr`) and after the
+last red count. No reports on the failing run → diff guard only (docs/setup.md).
 
 The guard rejects: any change to the project's `commands/check.sh` or to a
 test-runner config (`pytest.ini`, `conftest.py`, `jest.config.*`, `.mocharc*` …);
@@ -322,7 +369,10 @@ existing tests)". On anything but yes, drop the loop and stop:
    that is an Open Question, not a repair.
 3. Re-run `/f-mr`. It runs the guard and counts the attempt, then the checks:
    - red → a new `REPAIR LOOP` block (next attempt), or "attempts are used" → stop;
-   - guard rejection → stop, do not push;
+   - guard rejection, a test that ran on the failing run did not run again (or is
+     now skipped), or the loop's state is gone after a red run (deleted or corrupted
+     outside `engine/repair.py`) → stop, do not push; never recreate or delete loop
+     state to get past it;
    - green → `NOT PUSHED YET` (rc 1): it lists the paths to commit and the exact
      `git add -- <paths>`. Run it — `/f-commit` only stages tracked files, so a new
      test file would be left out — then commit with `/f-commit` (its coverage gate
@@ -333,10 +383,13 @@ existing tests)". On anything but yes, drop the loop and stop:
      untracked test file: a skip marker it already had before the loop opened is
      not seen — the guard judges only what the repair changes.
    - Re-running on unchanged content costs no attempt, but it does re-run the whole
-     check (fresh output, and a flaky test gets its chance) — so do not re-run just
-     to read the output again.
+     check (fresh output, and a flaky test gets its chance), and only twice in a row —
+     so do not re-run just to read the output again.
+   - When the loop closes after a pass on unchanged content, `/f-mr` adds a
+     `Flaky suite` line to the MR description on its own.
 
-**Stopped** (guard rejection or exhausted) → report the reason and the last
+**Stopped** (guard rejection, tests that did not re-run, attempts or free re-runs
+exhausted, or loop state gone) → report the reason and the last
 failure. The changes stay in the working tree for the user (`/f-undo` discards
 them; `repair-reset` drops the loop once a human has reviewed them).
 

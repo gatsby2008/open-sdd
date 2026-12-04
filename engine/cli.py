@@ -52,12 +52,16 @@ def cmd_precheck(args: list[str]) -> int:
 
 
 def cmd_triage(args: list[str]) -> int:
-    # Usage: triage <slug> [--tier <tier|auto> "<reason>"]. Implementation:
+    # Usage: triage <slug> [--tier <tier|auto> "<reason>" | --mr-note]. Implementation:
     # engine/triage.py (commands/triage.sh wraps this same entry point).
+    # --mr-note is read-only: the MR description line for the spec's override.
     if not args:
-        print('Usage: cli.py triage <slug> [--tier <tier|auto> "<reason>"]', file=sys.stderr)
+        print('Usage: cli.py triage <slug> [--tier <tier|auto> "<reason>" | --mr-note]', file=sys.stderr)
         return 1
     slug, rest = args[0], args[1:]
+    if rest and rest[0] == "--mr-note":
+        from engine.triage import mr_note
+        return mr_note(slug)
     tier, reason = "", ""
     if rest and rest[0] == "--tier":
         tier = rest[1] if len(rest) > 1 else ""

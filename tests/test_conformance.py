@@ -40,6 +40,32 @@ class TestTags(unittest.TestCase):
         lines = ["// spec: B1", '@DisplayName("spec: B2, B4 - does it")', "no tag B5"]
         self.assertEqual(conformance.tags_in(lines), {"B1", "B2", "B4"})
 
+    def test_slug_qualified_tags(self):
+        lines = ["// spec: ir-70-consent#B1", '@DisplayName("spec: IR-70-Consent#B2, B4 - x")',
+                 "# spec: other-feature#B3"]
+        self.assertEqual(conformance.parse_tags(lines), {
+            ("ir-70-consent", "B1"), ("ir-70-consent", "B2"),
+            ("ir-70-consent", "B4"), ("other-feature", "B3")})
+
+    def test_slug_carries_until_the_next_one(self):
+        self.assertEqual(conformance.parse_tags(["# spec: a#B1, B2, b#B3, B4"]), {
+            ("a", "B1"), ("a", "B2"), ("b", "B3"), ("b", "B4")})
+
+    def test_bare_tags_have_no_slug(self):
+        self.assertEqual(conformance.parse_tags(["# spec: B1, B2"]),
+                         {(None, "B1"), (None, "B2")})
+
+    def test_only_own_tags_count_for_a_slug(self):
+        # A bare tag can't say whose B2 it is — another feature's would match too.
+        lines = ["# spec: x#B1", "# spec: B2", "# spec: other#B3"]
+        self.assertEqual(conformance.tags_in(lines, "x"), {"B1"})
+        self.assertEqual(conformance.tags_in(lines, "X"), {"B1"})
+        self.assertEqual(conformance.tags_in(lines), {"B1", "B2", "B3"})
+
+    def test_bare_tags_are_listed_in_number_order(self):
+        lines = ["# spec: B10, B2", "# spec: x#B1, B3", "# spec: B2"]
+        self.assertEqual(conformance.bare_tags(lines), ["B2", "B10"])
+
     def test_uncovered_keeps_spec_order(self):
         self.assertEqual(conformance.uncovered(["B1", "B2", "B3"], {"B2"}), ["B1", "B3"])
 
@@ -116,15 +142,38 @@ class TestCheckEndToEnd(unittest.TestCase):
 
     def test_reports_uncovered_ids_and_exits_zero(self):
         self._write(".specwork/_spec/x-spec.md", "## Behavior\n\n1. **B1** — a\n2. **B2** — b\n")
-        self._write("tests/test_new.py", "# spec: B2\n")  # untracked file counts
+        self._write("tests/test_new.py", "# spec: x#B2\n")  # untracked file counts
         code, out = self._run()
         self.assertEqual(code, 0)
         # The old, unchanged B1 tag does not count; the new B2 tag does.
         self.assertTrue(out.rstrip().endswith("`: B1"), out)
 
+    def test_slug_tags_count_and_other_slugs_do_not(self):
+        self._write(".specwork/_spec/x-spec.md",
+                    "## Behavior\n\n1. **B1** — a\n2. **B2** — b\n3. **B3** — c\n")
+        self._write("tests/test_new.py", "# spec: x#B1, B3\n# spec: other#B2\n")
+        code, out = self._run()
+        self.assertEqual(code, 0)
+        self.assertIn("`spec: x#B<n>`", out)
+        self.assertTrue(out.rstrip().endswith("`: B2"), out)
+
+    def test_bare_tags_warn_and_do_not_cover(self):
+        self._write(".specwork/_spec/x-spec.md", "## Behavior\n\n1. **B1** — a\n2. **B2** — b\n")
+        self._write("tests/test_new.py", "# spec: x#B1\n# spec: B2\n")
+        code, out = self._run()
+        self.assertEqual(code, 0)
+        self.assertIn("unqualified tag(s) `spec: B2` do not count", out)
+        self.assertIn("`spec: x#B<n>`", out)
+        self.assertTrue(out.rstrip().endswith("`: B2"), out)  # still uncovered
+
+    def test_no_warning_without_bare_tags(self):
+        self._write(".specwork/_spec/x-spec.md", "## Behavior\n\n1. **B1** — a\n")
+        self._write("tests/test_new.py", "# spec: x#B1\n")
+        self.assertNotIn("unqualified", self._run()[1])
+
     def test_committed_branch_tags_count(self):
         self._write(".specwork/_spec/x-spec.md", "## Behavior\n\n1. **B1** — a\n")
-        self._write("tests/test_old.py", "# spec: B1\n# spec: B1 again\n")
+        self._write("tests/test_old.py", "# spec: B1\n# spec: x#B1 again\n")
         _git(self.tmp, "commit", "-q", "-am", "feature work")
         code, out = self._run()
         self.assertEqual(code, 0)
