@@ -104,10 +104,12 @@ with no arguments is a strict no-op (no write, no timestamp bump).
 
 **Forcing the tier:** triage reads keywords, so it can misfire ("does not publish to
 Kafka" still matches `kafka` → high-risk). `--tier <trivial|focused|standard|high-risk>
-"<reason>"` forces the tier: stored as an `override` block in `path.json` (with the
-automatic tier and reason), sticky across later triage runs; `--tier auto` drops it.
-The reason is mandatory. In refine mode it applies immediately without touching the
-spec (`--tier` alone exits after forcing); in draft mode the triage run applies it.
+"<reason>"` forces the tier, recorded in a `## Triage` section at the end of the spec (published
+with it, so it outlives `/f-close`) and mirrored in `path.json`; sticky across later
+triage runs; `--tier auto` drops it. The reason is mandatory. In refine mode it applies
+immediately (`--tier` alone exits after forcing); in draft mode the triage run applies
+it. Only triage writes `## Triage` — never draft or edit it; refine keeps it verbatim
+and last. REF § /f-spec — forcing the tier.
 
 ### /f-plan (optional; required for high-risk)
 

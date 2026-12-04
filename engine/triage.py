@@ -121,15 +121,33 @@ def run(slug: str, forced_tier: str = "", forced_reason: str = "") -> int:
         if not forced_reason.strip():
             print('✗ A tier override needs a reason: --tier <tier> "<reason>"', file=sys.stderr)
             return 2
-    previous_override = None if forced_tier else tiers.read_override(out)
+    spec_text = spec_path.read_text(encoding="utf-8")
+    # A stored override is sticky. The spec's ## Triage section is its source of
+    # truth; path.json is the fallback only when the spec has none (an override
+    # recorded before it lived in the spec, or a re-drafted spec).
+    previous_override, malformed = None, False
+    if not forced_tier:
+        present, previous_override = tiers.read_spec_override(spec_text)
+        malformed = present and not previous_override
+        if malformed:
+            print(f"⚠ Ignoring malformed ## {tiers.TRIAGE_HEADING} section in {spec_path}; re-run "
+                  '/f-spec --tier <tier> "<reason>" or /f-spec --tier auto', file=sys.stderr)
+        elif not present:
+            previous_override = tiers.read_override(out)
 
-    payload = {"schema_version": 1, "id": slug,
-               **classify(spec_path.read_text(encoding="utf-8"))}
+    # classify() reads only Behavior / Implementation Context / Expected Change
+    # Scope, so the Triage section's own words never feed the keyword match.
+    payload = {"schema_version": 1, "id": slug, **classify(spec_text)}
     # Forced tier: explicit --tier wins; otherwise a stored override is sticky.
     if forced_tier and forced_tier != "auto":
         payload = tiers.apply_override(payload, forced_tier, forced_reason)
     elif previous_override:
         payload = tiers.apply_override(payload, previous_override["tier"], previous_override["reason"])
+
+    # Keep the spec's Triage section in step with the result; a malformed one is
+    # left for the user to fix, not overwritten.
+    if not malformed:
+        tiers.write_spec_triage(spec_path, payload.get("override"))
 
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
@@ -147,4 +165,15 @@ def run(slug: str, forced_tier: str = "", forced_reason: str = "") -> int:
     print(tiers.summary_line(payload), file=sys.stderr)
     print(f"{out} written", file=sys.stderr)
     print(json.dumps(payload, indent=2))
+    return 0
+
+
+def mr_note(slug: str) -> int:
+    """Print the MR-description line for the spec's tier override (read-only). Always rc 0."""
+    try:
+        note = tiers.mr_note((SPECWORK / "_spec" / f"{slug}-spec.md").read_text(encoding="utf-8"))
+    except OSError:
+        note = ""
+    if note:
+        print(note)
     return 0

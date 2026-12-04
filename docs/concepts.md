@@ -30,7 +30,7 @@ Each gate **aborts with no writes** rather than guessing.
 | Gate | Where | Rule |
 |---|---|---|
 | **Open Questions** | `/f-plan`, `/f-implement`, `/f-handoff` | Any unchecked `- [ ]` in `spec.md` (or `plan.md`) blocks the step |
-| **Plan required** | `/f-implement` | A **high-risk** pipeline with no plan blocks the step (`PLAN_REQUIRED`). A tier forced with `/f-spec --tier <tier> "<reason>"` wins over the automatic one, in both directions |
+| **Plan required** | `/f-implement` | A **high-risk** pipeline with no plan blocks the step (`PLAN_REQUIRED`). A tier forced with `/f-spec --tier <tier> "<reason>"` wins over the automatic one, in both directions; the override, its reason and the automatic tier are recorded in the spec's `## Triage` section (mirrored under `override` in `path.json`) |
 | **Plan staleness** | `/f-implement` | If `plan.md` exists and the spec is newer, the step blocks. Staleness is tracked by **`spec_write_timestamp`** in `state.json`, not filesystem mtime (so `/f-pause`/`/f-resume` stashing can't produce false negatives). Re-run `/f-plan`, or delete `plan.md` to fall back to inline discovery |
 | **Test coverage** | `/f-commit` | A changed production class with no matching test blocks the commit; waive a class with no testable surface (with a reason) in the coverage-waivers file |
 | **Quality (`check.sh`)** | `/f-mr` | The project's test suite must pass before every push. `/f-commit` does not run it. On red, `/f-mr` offers a guarded repair loop (below) |

@@ -73,9 +73,10 @@ echo "Mode: $MODE"
 
 # ---- step 2.4: forced tier (refine mode) ------------------------------------
 
-# The spec already exists, so the override applies now; the spec itself is not
-# touched (no spec_write_timestamp bump). In draft mode it is applied by the
-# triage run the draft instructions ask for (step 11).
+# The spec already exists, so the override applies now. triage.sh records it in
+# the spec's ## Triage section (the only part it writes), restores the spec's
+# mtime and never bumps spec_write_timestamp, so the plan stays fresh. In draft
+# mode it is applied by the triage run the draft instructions ask for (step 11).
 if [ -n "$TIER" ]; then
   case "$TIER" in
     trivial|focused|standard|high-risk|auto) ;;
@@ -89,7 +90,8 @@ if [ -n "$TIER" ] && [ "$MODE" = "refine" ]; then
     || die "Tier override rejected (see above) — nothing changed."
   if [ "$ARGC" -eq 0 ]; then
     echo ""
-    echo "Tier forced; spec.md unchanged. /f-implement's plan-required gate follows the new tier."
+    echo "Tier forced and recorded in spec.md's ## Triage section (nothing else changed; the plan stays fresh)."
+    echo "/f-implement's plan-required gate follows the new tier."
     exit 0
   fi
 fi
@@ -319,6 +321,8 @@ Rules:
    numbered B1, B2, … in order. Tests reference these ids (\`spec: B<n>\`)
    and /f-commit reports any id no test covers.
 6. NEVER touch .specwork/_spec/${SLUG}-source.md — it is immutable.
+7. Do not write a ## Triage section. Only triage.sh writes or removes it
+   (it records a tier forced with /f-spec --tier).
 
 If new context (files, jira, free text) was supplied above, fold
 it into the relevant sections.
@@ -342,6 +346,8 @@ Rules:
    B<n>; tests already tagged with an id must keep pointing at the same
    Behavior. Specs drafted before ids existed stay as they are — id only
    Behaviors the input adds.
+6. Keep ## Triage (when present) verbatim and last. It is the record of a tier
+   forced with /f-spec --tier; only triage.sh writes or removes it.
 
 Mapping guidance:
 

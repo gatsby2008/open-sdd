@@ -332,13 +332,21 @@ class TestSpecTier(TmpGitRepo):
         return subprocess.run(["bash", str(COMMANDS_DIR / "spec.sh")] + args,
                               capture_output=True, text=True, cwd=str(self.repo), env=env, timeout=15)
 
-    def test_tier_only_forces_tier_and_leaves_spec_untouched(self):
+    def test_tier_only_records_the_override_and_leaves_the_rest_of_the_spec(self):
+        state_before = Path(".specwork/_state/x-state.json").read_text()
         r = self._run_spec(["--tier", "focused", "read-only"])
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("Tier forced", r.stdout)
         data = json.loads(Path(".specwork/_state/x-path.json").read_text())
         self.assertEqual(data["override"]["tier"], "focused")
-        self.assertEqual(Path(".specwork/_spec/x-spec.md").read_text(), self.SPEC)
+        spec = Path(".specwork/_spec/x-spec.md").read_text()
+        body, triage = spec.split("## Triage", 1)
+        self.assertEqual(body, self.SPEC)
+        self.assertIn("- **Override**: focused", triage)
+        self.assertIn("- **Reason**: read-only", triage)
+        # Forcing the tier is not a spec edit: spec_write_timestamp is not bumped.
+        self.assertEqual(json.loads(Path(".specwork/_state/x-state.json").read_text()).get("spec_write_timestamp"),
+                         json.loads(state_before).get("spec_write_timestamp"))
 
     def test_tier_without_reason_is_rejected(self):
         r = self._run_spec(["--tier", "focused"])

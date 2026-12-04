@@ -144,6 +144,43 @@ Commit discipline: one logical change per commit. Examples:
       In refine mode where `plan.md` already exists, flag it as stale
       and recommend `/f-plan` first.
 
+## /f-spec — forcing the tier
+
+`/f-spec --tier <trivial|focused|standard|high-risk> "<reason>"` runs
+`commands/triage.sh <slug> --tier …`. The forced tier drives `ticket_type`,
+`recommended_path`, `skip` and `/f-implement`'s plan-required gate, both ways.
+
+- **The spec is the record.** Triage appends a `## Triage` section to the spec
+  with the forced tier, the reason, and the automatic tier and its reason. `/f-mr`
+  publishes the spec to `docs/specs/`, so "why did this skip the plan?" still has
+  an answer after `/f-close` wipes `.specwork/`. `path.json` mirrors it under
+  `override` (`tier`, `reason`, `auto_tier`, `auto_reason`) for the gates.
+
+  ```markdown
+  ## Triage
+
+  <!-- Written by /f-spec --tier; remove with /f-spec --tier auto. Do not edit by hand. -->
+
+  - **Override**: focused
+  - **Reason**: Behavior only states the change does NOT publish to Kafka
+  - **Automatic tier**: high-risk
+  - **Automatic reason**: high-risk keywords: kafka
+  ```
+
+- Writing the section restores the spec's mtime and never bumps
+  `spec_write_timestamp`, so forcing the tier never marks a plan stale. The
+  classifier reads only `## Behavior`, `## Implementation Context` and
+  `## Expected Change Scope`, so the reason never feeds the keyword match.
+- Sticky: a later triage run without `--tier` re-applies the override in the
+  spec. If the spec has no `## Triage` section (a re-drafted spec, or an override
+  recorded before it lived in the spec), the one in `path.json` is re-applied and
+  copied back into the spec. `--tier auto` removes it from both.
+- A malformed `## Triage` section (unknown tier, empty reason) is reported on
+  stderr, ignored, and left as is — re-run `--tier` to rewrite it.
+- `/f-mr` adds one line about the override to the MR description
+  (`engine.cli triage <slug> --mr-note`, read-only, empty without an override),
+  so the reviewer sees when the plan or the high-risk steps were skipped.
+
 ## /f-pause
 
 Stash all work including `.specwork/` artifacts without switching branches. Use when context-switching away mid-pipeline.

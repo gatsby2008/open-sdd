@@ -210,7 +210,10 @@ feedback).
   never modifies git state
 - Gives each `## Behavior` item a stable id (`B1`, `B2`, …) and never renumbers
 - `--tier <trivial|focused|standard|high-risk|auto> "<reason>"` forces the triage
-  tier when the keyword classifier misjudged it (sticky; `auto` drops it)
+  tier when the keyword classifier misjudged it (sticky; `auto` drops it). The
+  override and its reason are recorded in the spec's `## Triage` section, so they
+  are published with the spec and outlive `/f-close`; nothing else in the spec
+  changes and the plan does not go stale. `/f-mr` shows it in the MR description
 
 ### /f-plan *(optional)*
 
