@@ -54,10 +54,18 @@ config (`pytest.ini`, `conftest.py`, `jest.config.*` …), an added line that
 excludes tests in a build file (`pyproject.toml`, `package.json`, `pom.xml` …),
 any removed or modified line in an existing test file, a deleted or renamed test
 file, and any added skip/disable/focus marker (`@Disabled`, `skipif`,
-`assumeTrue(`, `it.only(` …). New tests and new assertions are allowed. A green
-repair is committed with `/f-commit` before the push. This raises the bar rather
-than being tamper-proof: a raw `git push` or `repair-reset` gets past it, and the
-guard cannot see production code that special-cases a test's inputs.
+`assumeTrue(`, `it.only(` …). New tests and new assertions are allowed.
+On top of that shape check, the loop checks the outcome: every test the failing
+run executed, per its JUnit XML reports, must execute again and not be skipped
+(`engine/testrun.py`; see setup for runners that need a reporter). An exclusion
+written in a way the guard doesn't know still shows up as a missing test.
+Re-checking unchanged content is free but capped at two re-runs in a row, and a
+pass on unchanged content is reported as a flaky suite in the MR description. A
+red run also marks `repair_pending` in the pipeline's `state.json`, so deleting
+the loop's state reads as tampering instead of "no loop". A green repair is
+committed with `/f-commit` before the push. This raises the bar rather than being
+tamper-proof: a raw `git push`, `repair-reset` or an edit to the state files gets
+past it, and the guard cannot see production code that special-cases a test's inputs.
 
 ---
 

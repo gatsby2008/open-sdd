@@ -132,6 +132,19 @@ class TestNextStep(unittest.TestCase):
         self.assertEqual(repair.next_step({"attempts": 2, "green_tree": "t0"}, "t1"), "RUN_CHECK")
 
 
+class TestRerunsAndFlaky(unittest.TestCase):
+    def test_free_reruns_are_capped_on_unchanged_content(self):
+        state = {"attempts": 0, "checked_tree": "t1", "reruns": repair.MAX_FREE_RERUNS}
+        self.assertEqual(repair.next_step(state, "t1"), "RERUNS_EXHAUSTED")
+        self.assertEqual(repair.next_step(state, "t2"), "RUN_CHECK")  # an edit is a new attempt
+        state["reruns"] = repair.MAX_FREE_RERUNS - 1
+        self.assertEqual(repair.next_step(state, "t1"), "RUN_CHECK")
+
+    def test_flaky_note(self):
+        self.assertEqual(repair.flaky_note(None), "")
+        self.assertIn("tree abcdef12", repair.flaky_note({"tree": "abcdef1234"}))
+
+
 class RepoCase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
@@ -320,6 +333,205 @@ class TestLoop(RepoCase):
         self._run("red")
         self._run("reset")
         self.assertIsNone(self._state())
+
+    def test_free_reruns_stop_after_the_cap(self):
+        self._run("red")
+        for _ in range(repair.MAX_FREE_RERUNS):
+            self.assertEqual(self._run("pre"), (0, "RUN_CHECK\n"))
+            self._run("red")
+        rc, out = self._run("pre")
+        self.assertEqual(rc, 1)
+        self.assertIn("re-run {} times".format(repair.MAX_FREE_RERUNS), out)
+        self.assertEqual(self._state()["attempts"], 0)
+        self._write("app.py", "x = 2\n")                 # an edit unlocks it, at a cost
+        self.assertEqual(self._run("pre"), (0, "RUN_CHECK\n"))
+        self.assertEqual(self._state()["attempts"], 1)
+        self.assertEqual(self._state()["reruns"], 0)
+
+    def test_pass_on_unchanged_content_is_reported_as_flaky(self):
+        self._run("red")
+        self._run("pre")                                   # re-run, no edit
+        rc, out = self._run("green")
+        self.assertEqual(rc, 0)
+        self.assertIn("MR_NOTE: - Flaky suite:", out)
+
+    def test_real_fix_is_not_flaky(self):
+        self._run("red")
+        self._write("app.py", "x = 2\n")
+        self._run("pre")
+        _git(self.tmp, "commit", "-q", "-am", "fix")
+        rc, out = self._run("green")
+        self.assertEqual(rc, 0)
+        self.assertNotIn("MR_NOTE", out)
+
+    def test_flaky_note_survives_the_commit_round_trip(self):
+        self._write("app.py", "x = 2\n")                 # uncommitted when check.sh went red
+        self._run("red")
+        self._run("pre")
+        self.assertEqual(self._run("green")[0], 4)
+        _git(self.tmp, "commit", "-q", "-am", "wip")
+        self.assertEqual(self._run("pre"), (0, "SKIP_CHECK\n"))
+        rc, out = self._run("green")
+        self.assertEqual(rc, 0)
+        self.assertIn("MR_NOTE: - Flaky suite:", out)
+
+
+class TestOutcomeCheck(RepoCase):
+    """A green repair must have re-run every test the failing run executed."""
+
+    def setUp(self):
+        super().setUp()
+        self._write(".gitignore", ".specwork/\nbuild/\n")
+        _git(self.tmp, "commit", "-q", "-am", "ignore build")
+
+    def _report(self, name, cases):
+        body = "".join('<testcase classname="PaymentServiceTest" name="{}">{}</testcase>'.format(
+            n, {"failed": "<failure/>", "skipped": "<skipped/>"}.get(s, "")) for n, s in cases)
+        self._write("build/test-results/test/{}.xml".format(name), "<testsuite>" + body + "</testsuite>")
+
+    def _fail_then_fix(self):
+        self._run("pre")
+        self._report("TEST-red", [("totals", "failed"), ("refunds", "passed")])
+        self._run("red")
+        self._write("app.py", "x = 2\n")
+        self.assertEqual(self._run("pre"), (0, "RUN_CHECK\n"))
+        _git(self.tmp, "commit", "-q", "-am", "fix")
+
+    def test_same_tests_rerun_is_accepted(self):
+        self._fail_then_fix()
+        self._report("TEST-green", [("totals", "passed"), ("refunds", "passed")])
+        self.assertEqual(self._run("green")[0], 0)
+
+    def test_excluded_test_is_rejected(self):
+        self._fail_then_fix()
+        self._report("TEST-green", [("refunds", "passed")])   # totals excluded somehow
+        rc, out = self._run("green")
+        self.assertEqual(rc, 1)
+        self.assertIn("did not run: PaymentServiceTest#totals", out)
+        self.assertIsNotNone(repair.load_state())             # loop stays open
+
+    def test_newly_skipped_test_is_rejected(self):
+        self._fail_then_fix()
+        self._report("TEST-green", [("totals", "skipped"), ("refunds", "passed")])
+        rc, out = self._run("green")
+        self.assertEqual(rc, 1)
+        self.assertIn("now skipped: PaymentServiceTest#totals", out)
+
+    def test_failing_runs_report_cannot_vouch_for_the_green(self):
+        self._fail_then_fix()                                 # no new report written
+        rc, out = self._run("green")
+        self.assertEqual(rc, 1)
+        self.assertIn("no test reports", out)
+
+    def test_tests_seen_on_any_red_are_required(self):
+        self._run("pre")
+        self._report("TEST-red", [("totals", "failed")])
+        self._run("red")
+        self._write("app.py", "x = (\n")                     # second red: compile error, no tests
+        self._run("pre")
+        self._run("red")
+        self._write("app.py", "x = 2\n")
+        self._run("pre")
+        _git(self.tmp, "commit", "-q", "-am", "fix")
+        self._report("TEST-green", [("refunds", "passed")])
+        self.assertEqual(self._run("green")[0], 1)
+
+    def test_no_reports_anywhere_keeps_the_diff_guard_only(self):
+        self._run("pre")
+        self._run("red")
+        self._write("app.py", "x = 2\n")
+        self._run("pre")
+        _git(self.tmp, "commit", "-q", "-am", "fix")
+        self.assertEqual(self._run("green")[0], 0)
+
+    def test_skip_check_after_commit_is_not_rechecked(self):
+        self._run("pre")
+        self._report("TEST-red", [("totals", "failed")])
+        self._run("red")
+        self._write("app.py", "x = 2\n")
+        self._run("pre")
+        self._report("TEST-green", [("totals", "passed")])
+        self.assertEqual(self._run("green")[0], 4)            # verified, uncommitted
+        _git(self.tmp, "commit", "-q", "-am", "fix")
+        self.assertEqual(self._run("pre"), (0, "SKIP_CHECK\n"))
+        self.assertEqual(self._run("green")[0], 0)            # no fresh report needed
+
+    def test_pre_notes_the_run_start_even_without_a_loop(self):
+        self.assertEqual(self._run("pre"), (0, "NONE\n"))
+        self.assertIn("open-sdd-repair-run-", str(repair.run_file()))
+        self.assertTrue(repair.run_file().is_file())
+
+
+class TestMissingStateAfterRed(RepoCase):
+    """A red run leaves a marker in the pipeline's state.json; losing the loop's
+    state afterwards must not read as "no loop" and let /f-mr push."""
+
+    STATE = ".specwork/_state/x-state.json"
+
+    def setUp(self):
+        super().setUp()
+        self._write(self.STATE, json.dumps({"slug": "x", "branch": "main", "spec_write_timestamp": 7}))
+
+    def _pipeline(self):
+        with open(os.path.join(self.tmp, self.STATE), encoding="utf-8") as f:
+            return json.load(f)
+
+    def test_red_marks_repair_pending_and_keeps_other_keys(self):
+        self._run("red")
+        data = self._pipeline()
+        self.assertEqual(data["repair_pending"]["base"], self.base)
+        self.assertEqual(data["spec_write_timestamp"], 7)
+
+    def test_deleted_state_blocks_green(self):
+        self._run("red")
+        self._write("tests/test_app.py", "def test_x():\n    assert True\n")  # weakened
+        _git(self.tmp, "commit", "-q", "-am", "weaken")
+        os.remove(repair.state_file())
+        rc, out = self._run("green")
+        self.assertEqual(rc, 1)
+        self.assertIn("state is gone", out)
+        self.assertIn("repair_pending", self._pipeline())
+
+    def test_corrupted_state_blocks_green(self):
+        self._run("red")
+        with open(repair.state_file(), "w", encoding="utf-8") as f:
+            f.write("{not json")
+        self.assertEqual(self._run("green")[0], 1)
+
+    def test_clean_repair_clears_the_marker(self):
+        self._run("red")
+        self._write("app.py", "x = 2\n")
+        self._run("pre")
+        _git(self.tmp, "commit", "-q", "-am", "fix")
+        self.assertEqual(self._run("green")[0], 0)
+        self.assertNotIn("repair_pending", self._pipeline())
+        self.assertEqual(self._run("green")[0], 0)            # and stays closed
+
+    def test_reset_clears_the_marker(self):
+        self._run("red")
+        os.remove(repair.state_file())
+        self._run("reset")
+        self.assertNotIn("repair_pending", self._pipeline())
+        self.assertEqual(self._run("green")[0], 0)
+
+    def test_marker_survives_a_second_red(self):
+        self._run("red")
+        first = self._pipeline()["repair_pending"]
+        self._write("app.py", "x = 3\n")
+        self._run("pre")
+        self._run("red")
+        self.assertEqual(self._pipeline()["repair_pending"], first)
+
+    def test_other_branch_pipeline_is_not_marked(self):
+        self._write(self.STATE, json.dumps({"slug": "x", "branch": "feature/other"}))
+        self._run("red")
+        self.assertNotIn("repair_pending", self._pipeline())
+
+    def test_no_pipeline_keeps_old_behavior(self):
+        os.remove(os.path.join(self.tmp, self.STATE))
+        self._run("red")
+        os.remove(repair.state_file())
+        self.assertEqual(self._run("green")[0], 0)
 
 
 if __name__ == "__main__":

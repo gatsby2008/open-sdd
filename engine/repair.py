@@ -23,21 +23,43 @@ State lives in the git dir, one file per branch
 (``open-sdd-repair-<branch>-<hash>.json``), never in ``.specwork/`` and never
 committed: ``base``, ``attempts``, ``untracked_at_open`` (ignored by the guard
 and by ``green``), ``checked_tree`` (re-checking the same red content costs no
-attempt) and ``green_tree``. Opening a loop prunes the state of deleted
-branches. ``commands/mr.sh``
-— the only place that pushes — drives it: it runs ``pre`` before ``check.sh``
-(guard + attempt count), ``red`` on a failure and ``green`` on a pass, and
-pushes only after ``green`` closed the loop. While a loop is open it also skips
-the rebase, so the base never moves under the guard.
+attempt), ``reruns`` (how many times that unchanged content was re-checked —
+capped at ``MAX_FREE_RERUNS``, so a flaky suite can't keep the loop spinning for
+free), ``green_tree``, ``flaky`` (content that went red passed with no change;
+reported in the MR description) and, for the outcome check, ``ran``,
+``reports_seen`` and ``last_red_at``. Opening a loop prunes the state of deleted
+branches. ``commands/mr.sh`` — the only place that pushes — drives it: it runs
+``pre`` before ``check.sh`` (guard + attempt count), ``red`` on a failure and
+``green`` on a pass, and pushes only after ``green`` closed the loop. While a
+loop is open it also skips the rebase, so the base never moves under the guard.
+
+The guard checks the diff's shape; the outcome check (:mod:`engine.testrun`)
+checks what ran. ``pre`` notes when each check.sh run starts (a run file beside
+the state); each red run folds the tests its JUnit XML reports show as executed
+into ``ran``; ``green`` then requires every one of them to have executed again —
+so a test excluded by any route (a build-file line, a script, a tag) shows up as
+missing. Projects whose check.sh writes no reports get the diff guard only.
+
+A red run also leaves a ``repair_pending`` marker in the pipeline's
+``.specwork/_state/<slug>-state.json``, a second place the loop's state does not
+live. Deleting or corrupting the state file would otherwise read as "no loop":
+``green`` would return 0 without running the guard and ``/f-mr`` would push. With
+the marker, ``green`` refuses and reports the missing state. Only ``green``
+closing the loop or ``repair-reset`` clears it. Without a pipeline for the
+branch, behavior is unchanged.
 
 This raises the bar; it is not tamper-proof (a human can ``repair-reset``, and
-nothing stops a raw ``git push``).
+nothing stops a raw ``git push`` or an edit to the state files — open-sdd has no
+tool hooks).
 
 Wired as ``python3 -m engine.cli repair-<cmd>``:
   repair-red             check.sh failed: open the loop (or count the failure); rc 3 = attempts exhausted
-  repair-pre             before check.sh: guard + count; prints NONE | RUN_CHECK | SKIP_CHECK;
-                         rc 1 = guard violation or exhausted
-  repair-green           check.sh passed: rc 0 = closed, push may proceed · 4 = commit first · 1 = violation
+  repair-pre             before check.sh: note the run start, guard + count the attempt (or the free
+                         re-run); prints NONE | RUN_CHECK | SKIP_CHECK; rc 1 = guard violation,
+                         attempts or free re-runs exhausted
+  repair-green           check.sh passed: rc 0 = closed, push may proceed (prints ``MR_NOTE: …`` after
+                         a flaky pass) · 4 = commit first · 1 = violation, tests that did not re-run,
+                         or the state of a loop that went red is gone
   repair-reset           drop the loop (a human decided to fix it by hand)
   repair-status          print the state JSON, or "none"
   repair-guard <base>    just the guard: rc 0 clean · 1 violations · 2 bad ref
@@ -50,10 +72,12 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import time
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
 MAX_ATTEMPTS = 3
+MAX_FREE_RERUNS = 2
 STATE_PREFIX = "open-sdd-repair"
 CHECK_SCRIPT = "commands/check.sh"
 
@@ -172,12 +196,23 @@ def stale_states(states, branches):
 
 def next_step(state, worktree_tree):
     """What ``pre`` decides for an open loop: ``SKIP_CHECK`` (this exact tree already passed),
-    ``EXHAUSTED`` (no attempts left) or ``RUN_CHECK``."""
+    ``EXHAUSTED`` (no attempts left), ``RERUNS_EXHAUSTED`` (the unchanged red content was
+    already re-checked ``MAX_FREE_RERUNS`` times) or ``RUN_CHECK``."""
     if state.get("green_tree") and state["green_tree"] == worktree_tree:
         return "SKIP_CHECK"
     if state.get("attempts", 0) >= MAX_ATTEMPTS:
         return "EXHAUSTED"
+    if not counts_attempt(state, worktree_tree) and state.get("reruns", 0) >= MAX_FREE_RERUNS:
+        return "RERUNS_EXHAUSTED"
     return "RUN_CHECK"
+
+
+def flaky_note(flaky):
+    """The MR-description line for a flaky pass recorded by ``green``, or ""."""
+    if not flaky:
+        return ""
+    return ("- Flaky suite: `check.sh` failed, then passed on unchanged content "
+            "(tree {}) during the repair loop — a test is likely flaky.".format(str(flaky.get("tree", "?"))[:8]))
 
 
 # ---------------------------------------------------------------------------
@@ -204,6 +239,111 @@ def current_branch():
 def state_file():
     """One loop per branch: ``<git-dir>/open-sdd-repair-<branch>-<hash>.json``."""
     return Path(_git(["rev-parse", "--git-path", state_name(current_branch())]).strip())
+
+
+def _pipeline_state_file():
+    """This branch's pipeline state.json (exact ``branch`` match), or None."""
+    try:
+        from engine.persistence import SPECWORK
+        branch = current_branch()
+        for f in sorted((SPECWORK / "_state").glob("*-state.json")):
+            try:
+                data = json.loads(f.read_text(encoding="utf-8"))
+            except (ValueError, OSError):
+                continue
+            if isinstance(data, dict) and data.get("branch") == branch:
+                return f
+    except (OSError, subprocess.CalledProcessError):
+        pass
+    return None
+
+
+def _update_pipeline_state(change):
+    """Apply ``change(data)`` to this branch's state.json and save it when it returns True. Best effort."""
+    path = _pipeline_state_file()
+    if path is None:
+        return
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if change(data):
+            path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    except (ValueError, OSError):
+        pass
+
+
+def _mark_pending(base):
+    """Note in the pipeline's state.json that check.sh went red and a loop opened at ``base``."""
+    def change(data):
+        if data.get("repair_pending"):
+            return False
+        data["repair_pending"] = {"base": base, "at": datetime.now(timezone.utc).isoformat()}
+        return True
+    _update_pipeline_state(change)
+
+
+def _clear_pending():
+    _update_pipeline_state(lambda data: data.pop("repair_pending", None) is not None)
+
+
+def _pending():
+    """The ``repair_pending`` block ({base, at}) of this branch's pipeline, or None."""
+    path = _pipeline_state_file()
+    try:
+        pending = json.loads(path.read_text(encoding="utf-8")).get("repair_pending") if path else None
+    except (ValueError, OSError):
+        return None
+    return pending if isinstance(pending, dict) else None
+
+
+def run_file():
+    """When the current check.sh run started: ``<git-dir>/open-sdd-repair-run-<branch>-<hash>.json``."""
+    name = state_name(current_branch()).replace(STATE_PREFIX + "-", STATE_PREFIX + "-run-", 1)
+    return Path(_git(["rev-parse", "--git-path", name]).strip())
+
+
+def mark_run_start():
+    """Note that check.sh is about to run (best effort; read by ``red`` and ``green``)."""
+    try:
+        run_file().write_text(json.dumps({"branch": current_branch(), "started_at": time.time()}) + "\n",
+                              encoding="utf-8")
+    except (OSError, subprocess.CalledProcessError):
+        pass
+
+
+def run_started_at():
+    try:
+        return float(json.loads(run_file().read_text(encoding="utf-8")).get("started_at"))
+    except (OSError, ValueError, TypeError, subprocess.CalledProcessError):
+        return None
+
+
+def repo_root():
+    return _git(["rev-parse", "--show-toplevel"]).strip() or "."
+
+
+def outcome_since(state):
+    """Reports count from this run's start (whole second, for coarse mtimes), never from before the last red."""
+    started = run_started_at()
+    floor = int(started) if started is not None else 0
+    return max(floor, state.get("last_red_at", 0))
+
+
+def record_red_outcome(state):
+    """Fold the failing run's executed tests into ``state`` (in place)."""
+    from engine import testrun
+    started = run_started_at()
+    if started is None:
+        return
+    results, count = testrun.collect(repo_root(), max(int(started), state.get("last_red_at", 0)))
+    state["ran"] = testrun.merge_ran(state.get("ran", {}), results)
+    state["reports_seen"] = bool(state.get("reports_seen")) or count > 0
+
+
+def outcome_violations(state):
+    """What the green run failed to re-run, per the JUnit reports (see ``testrun.compare``)."""
+    from engine import testrun
+    current, count = testrun.collect(repo_root(), outcome_since(state))
+    return testrun.compare(state.get("ran", {}), bool(state.get("reports_seen")), current, count)
 
 
 def prune_stale_states():
@@ -317,14 +457,20 @@ def red():
         state = {"base": _git(["rev-parse", "HEAD"]).strip(), "attempts": 0,
                  "branch": current_branch(), "untracked_at_open": untracked_files(),
                  "checked_tree": worktree_tree(), "opened_at": datetime.now(timezone.utc).isoformat()}
+        record_red_outcome(state)
+        state["last_red_at"] = time.time()
         save_state(state)
+        _mark_pending(state["base"])
         prune_stale_states()
         print("REPAIR_BASE={}".format(state["base"]))
         print("Repair loop opened — up to {} attempts.".format(MAX_ATTEMPTS))
         return 0
     state.pop("green_tree", None)
     state["checked_tree"] = worktree_tree()
+    record_red_outcome(state)
+    state["last_red_at"] = time.time()
     save_state(state)
+    _mark_pending(state["base"])
     used = state.get("attempts", 0)
     print("REPAIR_BASE={}".format(state["base"]))
     if used >= MAX_ATTEMPTS:
@@ -337,6 +483,7 @@ def red():
 
 def pre():
     """Before running check.sh. Prints NONE | RUN_CHECK | SKIP_CHECK; rc 1 on a violation or exhausted loop."""
+    mark_run_start()
     state = load_state()
     if state is None:
         print("NONE")
@@ -351,26 +498,55 @@ def pre():
         print("✗ All {} repair attempts are used. Nothing was pushed.".format(MAX_ATTEMPTS))
         print("  Review the changes by hand; `python3 -m engine.cli repair-reset` drops the loop once you have.")
         return 1
-    if step == "RUN_CHECK" and counts_attempt(state, tree):
-        state["attempts"] = state.get("attempts", 0) + 1
+    if step == "RERUNS_EXHAUSTED":
+        print("✗ check.sh was already re-run {} times on this unchanged content. Nothing was pushed.".format(
+            MAX_FREE_RERUNS))
+        print("  Change the code (that costs an attempt), or hand it to a human: "
+              "`python3 -m engine.cli repair-reset`.")
+        return 1
+    if step == "RUN_CHECK":
+        if counts_attempt(state, tree):
+            state["attempts"] = state.get("attempts", 0) + 1
+            state["reruns"] = 0
+        else:
+            state["reruns"] = state.get("reruns", 0) + 1
         save_state(state)
     print(step)
     return 0
 
 
 def green():
-    """check.sh passed. rc 0 = loop closed (or none open) · 4 = commit the repair first · 1 = violation."""
+    """check.sh passed. rc 0 = loop closed (or none open) · 4 = commit the repair first ·
+    1 = violation, tests that did not re-run, or the state of a loop that went red is gone."""
     state = load_state()
     if state is None:
+        pending = _pending()
+        if pending:
+            print("✗ check.sh went red at {} (repair base {}), but the repair loop's state is gone — "
+                  "deleted or corrupted outside engine/repair.py.".format(
+                      pending.get("at", "?"), str(pending.get("base", "?"))[:8]))
+            print("  The guard cannot vouch for this green. Nothing was pushed. Review the changes since")
+            print("  that base by hand, then `python3 -m engine.cli repair-reset` and re-run /f-mr.")
+            return 1
         return 0
     preexisting = state.get("untracked_at_open", [])
     found = guard(state["base"], preexisting)
     if found:
         _print_violations(found)
         return 1
+    tree = worktree_tree()
+    if state.get("green_tree") != tree:
+        found = outcome_violations(state)
+        if found:
+            _print_violations(found)
+            return 1
+    if tree == state.get("checked_tree") and not state.get("flaky"):
+        # The content that went red passed with no change: the suite is flaky.
+        state["flaky"] = {"tree": tree, "at": datetime.now(timezone.utc).isoformat()}
+        save_state(state)
     pending = uncommitted(tracked_changes(), untracked_files(), preexisting)
     if pending:
-        state["green_tree"] = worktree_tree()
+        state["green_tree"] = tree
         save_state(state)
         print("✓ check.sh is green after repair attempt {}, but the repair is not committed:".format(
             state.get("attempts", 0)))
@@ -382,7 +558,11 @@ def green():
         print("  This exact content will not be re-checked.")
         return 4
     clear_state()
+    _clear_pending()
     print("✓ Repair loop closed — check.sh green, guard clean.")
+    note = flaky_note(state.get("flaky"))
+    if note:
+        print("MR_NOTE: " + note)
     return 0
 
 
@@ -415,6 +595,7 @@ def run(cmd, args):
             return green()
         if cmd == "reset" and not args:
             clear_state()
+            _clear_pending()
             print("Repair loop dropped.")
             return 0
         if cmd == "status" and not args:

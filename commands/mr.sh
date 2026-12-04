@@ -76,13 +76,12 @@ fi
 # A repair loop opens when the quality gate below fails. While it is open, every
 # /f-mr run first re-runs its guard and counts the attempt — before the rebase, so
 # the loop's base never moves under the guard. Nothing is pushed until the loop
-# closes green. REF § /f-mr — repair loop.
+# closes green. repair-pre runs on every /f-mr, loop or not: it also notes when
+# this check.sh run starts, so only the test reports it writes are read (the
+# outcome check). It prints NONE when no loop is open. REF § /f-mr — repair loop.
 
-REPAIR_STEP="NONE"
-if [ "$(engine repair-status)" != "none" ]; then
-  REPAIR_OUT=$(engine repair-pre) || { echo "$REPAIR_OUT"; exit 1; }
-  REPAIR_STEP=$(printf '%s\n' "$REPAIR_OUT" | tail -1)
-fi
+REPAIR_OUT=$(engine repair-pre) || { echo "$REPAIR_OUT"; exit 1; }
+REPAIR_STEP=$(printf '%s\n' "$REPAIR_OUT" | tail -1)
 
 # ---- branch sync check: rebase if behind target branch -----------------------
 
@@ -173,6 +172,9 @@ fi
 GREEN_RC=0
 GREEN_OUT=$(engine repair-green) || GREEN_RC=$?
 [ -n "$GREEN_OUT" ] && echo "$GREEN_OUT"
+# A closed loop may report a flaky pass (red, then green with no change) as
+# `MR_NOTE: <line>`; it goes into the MR description below.
+REPAIR_NOTE=$(printf '%s\n' "$GREEN_OUT" | sed -n 's/^MR_NOTE: //p')
 case "$GREEN_RC" in
   0) ;;
   4) echo ""
@@ -214,10 +216,13 @@ esac
 echo ""
 fmt_bold "Building merge request..."
 
-# A tier forced with /f-spec --tier can mean the plan or the high-risk steps were
-# skipped, so the reviewer sees it: one line from the spec's ## Triage section,
-# empty when there is no override.
-TRIAGE_NOTE=$(engine triage "$SLUG" --mr-note 2>/dev/null || true)
+# Lines the reviewer must see, appended to the Description: a tier forced with
+# /f-spec --tier (it can mean the plan or the high-risk steps were skipped) and
+# a flaky pass reported by the repair loop. Each is empty when it does not apply.
+MR_NOTES=$(engine triage "$SLUG" --mr-note 2>/dev/null || true)
+if [ -n "${REPAIR_NOTE:-}" ]; then
+  MR_NOTES=$(printf '%s\n%s' "$MR_NOTES" "$REPAIR_NOTE" | sed '/^$/d')
+fi
 
 PLAN_TEXT=""
 if [ -f "$PLAN_JSON_FILE" ]; then
@@ -228,15 +233,15 @@ import json, sys
 from pathlib import Path
 plan = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
 spec = Path(sys.argv[2]).read_text(encoding="utf-8")
-triage_note = sys.argv[3]
+mr_notes = sys.argv[3]
 
 import re
 desc_match = re.search(r"(?ms)^## Description\s*\n+(.*?)(?=\n## |\Z)", spec)
 description = desc_match.group(1).strip() if desc_match else ""
 if len(description) > 500:
     description = description[:500] + "..."
-if triage_note:
-    description = (description + "\n\n" + triage_note).strip()
+if mr_notes:
+    description = (description + "\n\n" + mr_notes).strip()
 
 ctx_match = re.search(r"(?ms)^## Implementation Context\s*\n+(.*?)(?=\n## |\Z)", spec)
 context = ctx_match.group(1).strip() if ctx_match else ""
@@ -271,10 +276,10 @@ body = f"""## Description
 - [ ] Self-review completed
 """
 print(body)
-' "$PLAN_JSON_FILE" "$SPEC_FILE" "$TRIAGE_NOTE")
+' "$PLAN_JSON_FILE" "$SPEC_FILE" "$MR_NOTES")
 else
   PLAN_TEXT="No plan file found."
-  [ -n "$TRIAGE_NOTE" ] && PLAN_TEXT="$PLAN_TEXT"$'\n\n'"$TRIAGE_NOTE"
+  [ -n "$MR_NOTES" ] && PLAN_TEXT="$PLAN_TEXT"$'\n\n'"$MR_NOTES"
 fi
 
 # ---- publish spec to docs/specs/ (in-repo, pipeline mode only) --------------

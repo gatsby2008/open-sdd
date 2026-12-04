@@ -299,7 +299,7 @@ feedback).
 - **Host detection**: creates the MR on the *project's own* remote — `gh` for GitHub, `glab` for GitLab. Override with `OPEN_SDD_MR_PROVIDER=github|gitlab` (needed for self-hosted GitLab)
 - **Pre-push validation**: runs `commands/check.sh` before every push — the only
   place it runs (after an auto-rebase, the run that followed the rebase counts)
-  - Tests fail → does not push; opens a **repair loop**. The agent asks first (`/f-auto` doesn't), fixes the code and re-runs `/f-mr`; `mr.sh` guards and counts each attempt (max 3): no edits to `check.sh` or test configs, no changes to existing tests, no skips. Green → `NOT PUSHED YET` (rc 1): `git add` the listed paths (new files included), `/f-commit`, then `/f-mr`. Still red, declined, or rejected → stops
+  - Tests fail → does not push; opens a **repair loop**. The agent asks first (`/f-auto` doesn't), fixes the code and re-runs `/f-mr`; `mr.sh` guards and counts each attempt (max 3): no edits to `check.sh` or test configs, no changes to existing tests, no skips; every test that ran on the failing run must run again (JUnit reports); re-checking unchanged content is free but capped at two in a row, and a pass on it is reported as a flaky suite in the MR. Green → `NOT PUSHED YET` (rc 1): `git add` the listed paths (new files included), `/f-commit`, then `/f-mr`. Still red, declined, or rejected → stops
   - Runs before the `gh`/`glab` checks, so a red build can be repaired without the host CLI set up
 - Builds concise MR title and description from spec + commits
 - Pushes branch and creates or updates the MR
