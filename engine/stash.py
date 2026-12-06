@@ -1,6 +1,6 @@
 """Pipeline stash filtering for pause/resume (engine layer).
 
-/f-pause stores work with a ``f-pause: <branch>`` stash message. This parses
+/sdd/pause stores work with a ``f-pause: <branch>`` stash message. This parses
 ``git stash list``, keeps only pipeline stashes, extracts the branch, and
 deduplicates (newest per branch kept; older ones are stale duplicates to drop).
 Parsers are pure; the wrapper shells out to git.

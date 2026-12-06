@@ -2,7 +2,7 @@
 
 A deterministic, token-free stand-in for an LLM "implementation vs spec"
 review. Each Behavior in the spec carries a stable id (``1. **B1** — …``);
-``/f-implement`` tags every test it writes with the id(s) it covers, qualified
+``/sdd/implement`` tags every test it writes with the id(s) it covers, qualified
 by the spec slug (``// spec: <slug>#B1`` or ``spec: <slug>#B1, B3`` in a display
 name). Ids are only unique within one spec, so the slug keeps a tag meaningful
 after the feature closes. A bare ``spec: B1`` does not count — every spec has a

@@ -12,8 +12,8 @@ optionally, in `plan.md`). They encode the pipeline's core rule:
 
 > Never implement through ambiguity.
 
-Unresolved Open Questions **block `/f-plan`, `/f-implement`, and `/f-handoff`**
-until answered. `/f-spec` is the canonical way to draft and resolve them — feed
+Unresolved Open Questions **block `/sdd/plan`, `/sdd/implement`, and `/sdd/handoff`**
+until answered. `/sdd/spec` is the canonical way to draft and resolve them — feed
 answers back as a file, a Jira ticket, a paste, or free text. Refine mode never
 deletes user content; it resolves boxes and can add new ones.
 
@@ -29,25 +29,25 @@ Each gate **aborts with no writes** rather than guessing.
 
 | Gate | Where | Rule |
 |---|---|---|
-| **Open Questions** | `/f-plan`, `/f-implement`, `/f-handoff` | Any unchecked `- [ ]` in `spec.md` (or `plan.md`) blocks the step |
-| **Plan required** | `/f-implement` | A **high-risk** pipeline with no plan blocks the step (`PLAN_REQUIRED`). A tier forced with `/f-spec --tier <tier> "<reason>"` wins over the automatic one, in both directions; the override, its reason and the automatic tier are recorded in the spec's `## Triage` section (mirrored under `override` in `path.json`) |
-| **Plan staleness** | `/f-implement` | If `plan.md` exists and the spec is newer, the step blocks. Staleness is tracked by **`spec_write_timestamp`** in `state.json`, not filesystem mtime (so `/f-pause`/`/f-resume` stashing can't produce false negatives). Re-run `/f-plan`, or delete `plan.md` to fall back to inline discovery |
-| **Test coverage** | `/f-commit` | A changed production class with no matching test blocks the commit; waive a class with no testable surface (with a reason) in the coverage-waivers file |
-| **Quality (`check.sh`)** | `/f-mr` | The project's test suite must pass before every push. `/f-commit` does not run it. On red, `/f-mr` offers a guarded repair loop (below) |
-| **Empty-MR** | `/f-mr` | Aborts on the default branch or when the branch has no commits beyond its base |
-| **Spec conformance** *(advisory)* | `/f-commit` | Lists Behavior ids (`B1`, `B2`, …) with no test tagged `spec: <slug>#B<n>` in the lines added on the branch. A tag naming another slug doesn't count, and neither does a bare `spec: B<n>` — it gets a warning to add the slug. Never blocks |
-| **High-risk auditor** *(advisory)* | `/f-commit` | On high-risk pipelines, asks for `/f-code-review --auditor` once per distinct diff and stores the verdict in `_review/<slug>-audit.json`. Never blocks |
+| **Open Questions** | `/sdd/plan`, `/sdd/implement`, `/sdd/handoff` | Any unchecked `- [ ]` in `spec.md` (or `plan.md`) blocks the step |
+| **Plan required** | `/sdd/implement` | A **high-risk** pipeline with no plan blocks the step (`PLAN_REQUIRED`). A tier forced with `/sdd/spec --tier <tier> "<reason>"` wins over the automatic one, in both directions; the override, its reason and the automatic tier are recorded in the spec's `## Triage` section (mirrored under `override` in `path.json`) |
+| **Plan staleness** | `/sdd/implement` | If `plan.md` exists and the spec is newer, the step blocks. Staleness is tracked by **`spec_write_timestamp`** in `state.json`, not filesystem mtime (so `/sdd/pause`/`/sdd/resume` stashing can't produce false negatives). Re-run `/sdd/plan`, or delete `plan.md` to fall back to inline discovery |
+| **Test coverage** | `/sdd/commit` | A changed production class with no matching test blocks the commit; waive a class with no testable surface (with a reason) in the coverage-waivers file |
+| **Quality (`check.sh`)** | `/sdd/mr` | The project's test suite must pass before every push. `/sdd/commit` does not run it. On red, `/sdd/mr` offers a guarded repair loop (below) |
+| **Empty-MR** | `/sdd/mr` | Aborts on the default branch or when the branch has no commits beyond its base |
+| **Spec conformance** *(advisory)* | `/sdd/commit` | Lists Behavior ids (`B1`, `B2`, …) with no test tagged `spec: <slug>#B<n>` in the lines added on the branch. A tag naming another slug doesn't count, and neither does a bare `spec: B<n>` — it gets a warning to add the slug. Never blocks |
+| **High-risk auditor** *(advisory)* | `/sdd/commit` | On high-risk pipelines, asks for `/sdd/code-review --auditor` once per distinct diff and stores the verdict in `_review/<slug>-audit.json`. Never blocks |
 
-The rows marked *(advisory)* only report. `/f-spec` also **warns** (does not block)
-when `plan.md` is stale or the tree has uncommitted changes, and `/f-code-review`
+The rows marked *(advisory)* only report. `/sdd/spec` also **warns** (does not block)
+when `plan.md` is stale or the tree has uncommitted changes, and `/sdd/code-review`
 repeats a soft test-coverage check in its report.
 
-When `check.sh` fails, `/f-mr` pushes nothing and opens a **repair loop**. The
-agent asks first (`/f-auto` starts without asking), fixes the code and re-runs
-`/f-mr`, at most **3 attempts**. A loop is only as good as a metric it cannot
+When `check.sh` fails, `/sdd/mr` pushes nothing and opens a **repair loop**. The
+agent asks first (`/sdd/auto` starts without asking), fixes the code and re-runs
+`/sdd/mr`, at most **3 attempts**. A loop is only as good as a metric it cannot
 edit, so `mr.sh` holds it in code (`engine/repair.py`): the state lives in
 `.git/open-sdd-repair-<branch>-<hash>.json` (one loop per branch, never
-committed), and every `/f-mr` run while it is open re-runs a guard and — when the
+committed), and every `/sdd/mr` run while it is open re-runs a guard and — when the
 content changed since the last red check — counts an attempt before the checks — and before any rebase, which is skipped until the loop closes. The guard
 rejects any change to the project's `commands/check.sh` or to a test-runner
 config (`pytest.ini`, `conftest.py`, `jest.config.*` …), an added line that
@@ -63,7 +63,7 @@ Re-checking unchanged content is free but capped at two re-runs in a row, and a
 pass on unchanged content is reported as a flaky suite in the MR description. A
 red run also marks `repair_pending` in the pipeline's `state.json`, so deleting
 the loop's state reads as tampering instead of "no loop". A green repair is
-committed with `/f-commit` before the push. This raises the bar rather than being
+committed with `/sdd/commit` before the push. This raises the bar rather than being
 tamper-proof: a raw `git push`, `repair-reset` or an edit to the state files gets
 past it, and the guard cannot see production code that special-cases a test's inputs.
 
@@ -73,7 +73,7 @@ past it, and the guard cannot see production code that special-cases a test's in
 
 Repository memory that avoids re-discovering structure on every run.
 
-- Initialized by `/f-start`; seeded by `/f-plan` and by `/f-spec` (when files are passed).
+- Initialized by `/sdd/start`; seeded by `/sdd/plan` and by `/sdd/spec` (when files are passed).
 - Path: `.specwork/_state/<slug>-implementation-cache.json`.
 - Stores: repositories, common patterns, related tests, similar classes.
 - Benefit: less repo scanning, lower token consumption, faster context loading.
@@ -82,7 +82,7 @@ Repository memory that avoids re-discovering structure on every run.
 
 ## Handoff & the Execution Pack
 
-`/f-handoff` packages spec + rules + cache into a **model-agnostic execution
+`/sdd/handoff` packages spec + rules + cache into a **model-agnostic execution
 pack** at `.specwork/_handoff/<slug>-execution-pack.md` (plus `.json` metadata).
 Gate: no unresolved Open Questions.
 
@@ -106,7 +106,7 @@ executor doesn't repeat failed attempts. This is what makes
 | `_spec/<slug>-source.md` | Raw input from Jira (or free text) |
 | `_plan/<slug>-plan.md` | Target files, approach, risks |
 | `_plan/<slug>-plan.json` | Plan metadata (progress, staleness check) |
-| `_test/<slug>-test-design.md` | Designed test cases from `/f-test-design`; consumed by `/f-test-impl` (high-risk flow) |
+| `_test/<slug>-test-design.md` | Designed test cases from `/sdd/test-design`; consumed by `/sdd/test-impl` (high-risk flow) |
 | `_progress/escalations.md` | Append-only log of implementation escalations |
 | `_review/<slug>-code-review.md` | Code review report (optional) |
 | `_review/<slug>-mr-address.md` | Review comment resolution progress |
@@ -120,7 +120,7 @@ executor doesn't repeat failed attempts. This is what makes
 | `.opensdd/service-rules.md` | Service-level invariants |
 
 > `.specwork/` is **transient runtime state** and must never be committed —
-> `/f-start` enforces this by appending it to `.gitignore` on first run. `.opensdd/`
+> `/sdd/start` enforces this by appending it to `.gitignore` on first run. `.opensdd/`
 > (the per-project config) **is** committed.
 
 ### A spec is a change contract, not living documentation
@@ -130,14 +130,14 @@ feature and frozen when the MR merges. It is never updated by later features, so
 it is not "the current spec of capability X". What outlives the feature:
 
 - **Durable invariants** → the shared rules (`rules/*.md`, legacy
-  `.claude/rules/*.md`), promoted by `/f-close`. These are what every later
+  `.claude/rules/*.md`), promoted by `/sdd/close`. These are what every later
   pipeline reads.
 - **History** → `docs/specs/<slug>-spec.md` and the spec registry, published by
-  `/f-mr`. Query it with `/doc-ask type:spec`.
+  `/sdd/mr`. Query it with `/sdd/doc-ask type:spec`.
 
 Behavior ids (`B1`, `B2`, …) are unique only within one spec, so tests tag them
 with the slug — `spec: <slug>#B2` — and the tag still resolves to
-`docs/specs/<slug>-spec.md` months later. `/f-close` warns when that file is
+`docs/specs/<slug>-spec.md` months later. `/sdd/close` warns when that file is
 missing, since the tags would then point at a spec that no longer exists.
 
 ### `_progress/` — execution memory
@@ -145,9 +145,9 @@ missing, since the tags would then point at a spec that no longer exists.
 `_progress/` is mutable runtime memory. It captures what happened during
 execution: blockers, decisions, hints.
 
-- `escalations.md` — `/f-implement` appends a dated entry whenever its escalation
+- `escalations.md` — `/sdd/implement` appends a dated entry whenever its escalation
   policy triggers (test loops, infrastructure failures, persistent retries).
-  `/f-handoff` reads it and surfaces a *Known Blockers* section in the execution
+  `/sdd/handoff` reads it and surfaces a *Known Blockers* section in the execution
   capsule.
 
 ---
@@ -195,7 +195,7 @@ Frontend-specific hard keyword matches:
 
 ### Test implementation
 
-The HARD RULES table in `/f-test-impl` shows both Java (AssertJ/Mockito) and
+The HARD RULES table in `/sdd/test-impl` shows both Java (AssertJ/Mockito) and
 frontend (Jest/Vitest/RTL) assertion examples side by side. FORBIDDEN patterns
 are shown for both stacks.
 
@@ -227,27 +227,27 @@ don't apply for backend-only features:
 
 ## Reverting a Failed Implementation
 
-You reach the pre-`/f-commit` review, see the implementation is wrong, and want to
+You reach the pre-`/sdd/commit` review, see the implementation is wrong, and want to
 **discard the code changes but keep the pipeline state** (`.specwork/`) so you can
 re-spec and re-implement.
 
-Use **`/f-undo`** — it discards the changes while preserving `.specwork/`:
+Use **`/sdd/undo`** — it discards the changes while preserving `.specwork/`:
 
 ```bash
-/f-undo            # reversible: stash the implementation
-/f-undo --restore  # changed your mind — bring it back (redo)
-/f-undo --hard     # irreversible discard (asks you to re-run with --force)
+/sdd/undo            # reversible: stash the implementation
+/sdd/undo --restore  # changed your mind — bring it back (redo)
+/sdd/undo --hard     # irreversible discard (asks you to re-run with --force)
 ```
 
-`/f-close` does the *opposite* (wipes `.specwork/`, leaves the code), so it is not
+`/sdd/close` does the *opposite* (wipes `.specwork/`, leaves the code), so it is not
 the tool here.
 
-### What `/f-undo` does under the hood (manual fallback)
+### What `/sdd/undo` does under the hood (manual fallback)
 
-The safety net is that **`.specwork/` is gitignored** (`/f-start` enforces it), so
+The safety net is that **`.specwork/` is gitignored** (`/sdd/start` enforces it), so
 it never enters a stash and `git clean -fd` skips it — only `git clean -fdx` would
 remove ignored files. At this point all changes are uncommitted: modified classes
-are *tracked*, new classes/tests from `/f-implement` are *untracked but not
+are *tracked*, new classes/tests from `/sdd/implement` are *untracked but not
 ignored*. The reversible default is a stash; by hand:
 
 ```bash
@@ -261,15 +261,15 @@ git status --ignored --short         # confirm only .specwork/ remains
 Then re-spec from the preserved state:
 
 ```bash
-/f-spec <correction / new context>   # refine the spec (resolve/append Open Questions)
-/f-plan                              # re-run: spec is now newer than plan (stale gate)
-/f-implement
+/sdd/spec <correction / new context>   # refine the spec (resolve/append Open Questions)
+/sdd/plan                              # re-run: spec is now newer than plan (stale gate)
+/sdd/implement
 ```
 
 `state.json`, `rules.json`, `implementation-cache.json`, and `source.md` are
 untouched, so only the failed implementation is discarded. Remember the **plan
-staleness gate**: after `/f-spec`, an existing `plan.md` blocks `/f-implement`
-until `/f-plan` is re-run (or the plan is deleted).
+staleness gate**: after `/sdd/spec`, an existing `plan.md` blocks `/sdd/implement`
+until `/sdd/plan` is re-run (or the plan is deleted).
 
 ---
 

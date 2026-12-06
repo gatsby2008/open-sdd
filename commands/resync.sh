@@ -39,20 +39,20 @@ while [ $# -gt 0 ]; do
       ATOMIC=true
       shift
       NEW_BRANCH="${1:-}"
-      [ -z "$NEW_BRANCH" ] && die "Usage: /f-resync --rename-branch <new-branch-name>"
+      [ -z "$NEW_BRANCH" ] && die "Usage: /sdd/resync --rename-branch <new-branch-name>"
       shift
       ;;
     -h|--help)
       echo "Usage:
-  /f-resync                                  Sync pipeline with current branch (no git ops).
-  /f-resync --rename-branch <new-branch>     Rename branch then sync (atomic)."
+  /sdd/resync                                  Sync pipeline with current branch (no git ops).
+  /sdd/resync --rename-branch <new-branch>     Rename branch then sync (atomic)."
       exit 0
       ;;
     *)
       die "Unknown argument: $1
 Usage:
-  /f-resync
-  /f-resync --rename-branch <new-branch>"
+  /sdd/resync
+  /sdd/resync --rename-branch <new-branch>"
       ;;
   esac
 done
@@ -79,7 +79,7 @@ cat > "$PY_SCRIPT" <<'PYEOF'
 import re, sys
 branch = sys.argv[1]
 sys.path.insert(0, sys.argv[2])
-from engine.slug import slug_from_branch  # same derivation /f-start uses
+from engine.slug import slug_from_branch  # same derivation /sdd/start uses
 unprefixed = re.sub(r'^(feature|hotfix|release|bugfix)/', '', branch)
 slug = slug_from_branch(branch)
 strict = re.match(r'^([A-Z]+-[0-9]+)(?:-|$)', unprefixed.upper())
@@ -141,7 +141,7 @@ OLD_SLUG=$(basename "$OLD_STATE" | sed -E 's/-state\.json$//')
 # Collision check
 if [ "$OLD_SLUG" != "$NEW_SLUG" ] && [ -f ".specwork/_state/${NEW_SLUG}-state.json" ]; then
   die "Refusing to resync — a different pipeline already exists at slug '${NEW_SLUG}'.
-Run /f-close on one of them first, or pick a different branch name."
+Run /sdd/close on one of them first, or pick a different branch name."
 fi
 
 # ---- step 6: rename files ---------------------------------------------------
@@ -227,7 +227,7 @@ fi
 echo ""
 echo "Next:"
 echo "  - source_title in state.json still reflects the original input."
-echo "    Edit it manually or rerun /f-start if you want it to match the new ticket."
+echo "    Edit it manually or rerun /sdd/start if you want it to match the new ticket."
 echo "  - If the old branch was pushed to origin, push the new branch and delete the old:"
 echo "      git push -u origin HEAD"
 echo "      git push origin --delete <old-branch>"

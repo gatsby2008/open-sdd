@@ -48,9 +48,9 @@ if [ -z "$OWNS_PIPELINE" ] && [ -z "$IS_BASE_BRANCH" ]; then
 or its base. It's gitignored and didn't move when you switched branches — it
 is still on disk, but it is not this branch's pipeline to close.
 
-  • To close it: switch to '$RECORDED_BRANCH' and run /f-close there.
-  • To pause it instead: switch to '$RECORDED_BRANCH' and run /f-pause.
-  • This branch itself has no pipeline of its own — /f-start to begin one."
+  • To close it: switch to '$RECORDED_BRANCH' and run /sdd/close there.
+  • To pause it instead: switch to '$RECORDED_BRANCH' and run /sdd/pause.
+  • This branch itself has no pipeline of its own — /sdd/start to begin one."
 fi
 
 if [ -z "$PARENT" ]; then
@@ -69,13 +69,13 @@ SPEC_FILE=".specwork/_spec/${RECORDED_SLUG}-spec.md"
 
 # The spec is the only record of the change, and tests tagged
 # `spec: <slug>#B<n>` point at its published copy. Warn — never block — when
-# /f-mr never published it. Printed on both passes, before anything is deleted.
+# /sdd/mr never published it. Printed on both passes, before anything is deleted.
 warn_unpublished_spec() {
   [ -f "$SPEC_FILE" ] || return 0
   [ -f "docs/specs/${RECORDED_SLUG}-spec.md" ] && return 0
   echo "⚠ Spec not published: docs/specs/${RECORDED_SLUG}-spec.md does not exist. Closing deletes the"
   echo "  only copy, and tests tagged \`spec: ${RECORDED_SLUG}#B<n>\` will point at nothing."
-  echo "  Publish it with /f-mr, or keep a copy with /doc-spec ${SPEC_FILE}."
+  echo "  Publish it with /sdd/mr, or keep a copy with /sdd/doc-spec ${SPEC_FILE}."
   echo ""
 }
 
@@ -141,9 +141,9 @@ diff, not the code — and:
 3. A candidate that contradicts an existing rule is NOT a write — ask the user
    which one holds. Existing rules are never edited, reworded, or removed.
 4. Ask the user once to approve each candidate (none pre-approved).
-5. Re-run /f-close with the approved ones (or --no-promote when none):
+5. Re-run /sdd/close with the approved ones (or --no-promote when none):
 
-     /f-close --promote '[{"file": "rules/<topic>.md", "section": "<section>", "rule": "<rule>"}]'
+     /sdd/close --promote '[{"file": "rules/<topic>.md", "section": "<section>", "rule": "<rule>"}]'
 
    The rules are appended with a provenance marker
    (\`- <rule> _(from spec ${RECORDED_SLUG}, <date>)_\`); the write is refused if
@@ -221,7 +221,7 @@ checkout_parent() {
   fi
 }
 
-# /f-close is always human-driven — it is never reached by /f-auto's
+# /sdd/close is always human-driven — it is never reached by /sdd/auto's
 # non-interactive flow, so branch deletion stays an explicit interactive choice.
 if [ "$BRANCH" != "$PARENT" ]; then
   echo "Branch '$BRANCH' is not the parent ($PARENT)."

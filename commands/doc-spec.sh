@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# /doc-spec — store a feature spec.md in the central spec registry so
-# /doc-ask can read it. Publish-only counterpart to /f-mr (which publishes
+# /sdd/doc-spec — store a feature spec.md in the central spec registry so
+# /sdd/doc-ask can read it. Publish-only counterpart to /sdd/mr (which publishes
 # automatically inside the pipeline). For hand-written or standalone specs.
 #
 #   $OPEN_SDD_DOC_HOME/spec-registry/<service>/<slug>-spec.md
@@ -39,7 +39,7 @@ if [ "${1:-}" = "list" ]; then
     fi
   else
     echo "No specs found for $SERVICE_NAME."
-    echo "Store a spec with /doc-spec <path>, or run the pipeline through /f-mr."
+    echo "Store a spec with /sdd/doc-spec <path>, or run the pipeline through /sdd/mr."
   fi
   exit 0
 fi
@@ -50,20 +50,20 @@ SPEC="${1:-}"
 
 if [ -n "$SPEC" ]; then
   [ -f "$SPEC" ] || die "Spec file not found: $SPEC
-Pass the path to a spec markdown file: /doc-spec docs/my-feature-spec.md"
+Pass the path to a spec markdown file: /sdd/doc-spec docs/my-feature-spec.md"
 else
   # Use the properly-resolved slug for THIS branch — not a bare "grab any
   # *-spec.md found" fallback. .specwork/ is gitignored and survives
   # `git checkout`, so it commonly still holds a *different* branch's spec;
   # auto-publishing that under the wrong pretext would be wrong even though
-  # this command isn't destructive like /f-close.
+  # this command isn't destructive like /sdd/close.
   slug="$(resolve_slug 2>/dev/null || true)"
   if [ -n "$slug" ]; then
     SPEC="$(find .specwork -maxdepth 2 -name "${slug}-spec.md" -type f 2>/dev/null | head -1)"
   fi
   [ -n "$SPEC" ] || die "Nothing to store. Pass a spec file path:
 
-  /doc-spec docs/my-feature-spec.md
+  /sdd/doc-spec docs/my-feature-spec.md
 
 Or run this from a project with an active pipeline (.specwork/ spec) for the current branch."
 fi
@@ -75,7 +75,7 @@ echo "Service: $SERVICE"
 echo "Spec file: $SPEC"
 echo ""
 
-# /doc-ask only discovers *-spec.md in spec-registry/, so the destination name must end in it.
+# /sdd/doc-ask only discovers *-spec.md in spec-registry/, so the destination name must end in it.
 base="$(basename "$SPEC")"
 if [ "${base%-spec.md}" != "$base" ]; then
   DEST_NAME="$base"
@@ -108,11 +108,11 @@ echo "2. List the registry to confirm, and print the stored path:"
 echo "   ls -1 \"$REGISTRY/$SERVICE/\"*-spec.md 2>/dev/null | xargs -n1 basename | sort"
 echo ""
 
-# Nudge toward the canonical sections /doc-ask reads, without failing.
+# Nudge toward the canonical sections /sdd/doc-ask reads, without failing.
 if ! grep -qE '^## (Summary|Behavior)' "$SPEC" 2>/dev/null; then
-  echo "Tip: /doc-ask reads ## Summary, ## Behavior, ## Scope, ## Safe Constraints,"
+  echo "Tip: /sdd/doc-ask reads ## Summary, ## Behavior, ## Scope, ## Safe Constraints,"
   echo "and ## Open Questions — add them for richer answers."
   echo ""
 fi
 
-echo "Run /doc-ask to ask feature/spec questions across services."
+echo "Run /sdd/doc-ask to ask feature/spec questions across services."

@@ -2,7 +2,7 @@
 
 ``commands/triage.sh`` classifies the spec automatically. The classifier reads
 keywords, so it can misfire — e.g. "does **not** publish to Kafka" still
-matches ``kafka`` and lands the ticket in ``high-risk``. ``/f-spec --tier
+matches ``kafka`` and lands the ticket in ``high-risk``. ``/sdd/spec --tier
 <tier> "<reason>"`` forces a tier, in either direction:
 
   - the override is stored in ``path.json`` as an ``override`` block
@@ -13,14 +13,14 @@ matches ``kafka`` and lands the ticket in ``high-risk``. ``/f-spec --tier
 
 The override's source of truth is a ``## Triage`` section at the end of the
 spec, written and removed only by triage (:func:`write_spec_triage`). The spec
-is what ``/f-mr`` publishes to ``docs/specs/``, so the reason outlives
-``/f-close``, which wipes ``path.json``. ``path.json`` mirrors it for the gates;
+is what ``/sdd/mr`` publishes to ``docs/specs/``, so the reason outlives
+``/sdd/close``, which wipes ``path.json``. ``path.json`` mirrors it for the gates;
 an override that exists only there (recorded before it lived in the spec, or a
 re-drafted spec) is copied back into the spec on the next run. Writing the
 section restores the spec's mtime and never bumps ``spec_write_timestamp``, so
 an override never marks a plan stale.
 
-``plan_required`` is the rule behind ``/f-implement``'s plan-required gate:
+``plan_required`` is the rule behind ``/sdd/implement``'s plan-required gate:
 a high-risk pipeline must have a plan before implementing. A forced tier wins
 over the automatic one.
 """
@@ -85,7 +85,7 @@ def read_override(path_json) -> dict | None:
 
 
 TRIAGE_HEADING = "Triage"
-TRIAGE_NOTE = "<!-- Written by /f-spec --tier; remove with /f-spec --tier auto. Do not edit by hand. -->"
+TRIAGE_NOTE = "<!-- Written by /sdd/spec --tier; remove with /sdd/spec --tier auto. Do not edit by hand. -->"
 _TRIAGE_RE = re.compile(rf"(?m)^## {TRIAGE_HEADING}\b")
 
 

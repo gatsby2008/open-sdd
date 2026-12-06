@@ -1,15 +1,15 @@
 """Promote durable rules from a closed spec into the team's rules files, append-only.
 
-``/f-close`` proposes candidate rules from the spec; the user approves each
+``/sdd/close`` proposes candidate rules from the spec; the user approves each
 one; this module performs the write. The guarantee lives here, in code, not in
 prose: rules files mix hand-written business rules and design rationale, so
 every pre-existing line must survive byte-for-byte and in order. ``apply``
 only ever *inserts* lines and refuses to write if the result is anything else.
 
 Targets are the shared, committed rules under ``rules/*.md`` (the neutral home,
-preferred) or, as a legacy fallback, ``.claude/rules/*.md`` — which ``/f-start``
+preferred) or, as a legacy fallback, ``.claude/rules/*.md`` — which ``/sdd/start``
 syncs into the personal ``.opensdd/service-rules.md`` — never ``.opensdd/``
-itself: it is gitignored and ``/f-close`` deletes it.
+itself: it is gitignored and ``/sdd/close`` deletes it.
 
 Each inserted bullet carries a provenance marker so promoted rules stay
 distinguishable from hand-written ones::

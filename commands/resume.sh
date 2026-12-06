@@ -22,7 +22,7 @@ KEPT=$(PYTHONPATH="$SCRIPT_DIR/.." python3 -m engine.cli stash-list 2>/dev/null)
 if [ -z "$KEPT" ]; then
   die "No paused pipeline branches found.
 
-To pause a pipeline branch, run /f-pause while on the branch that
+To pause a pipeline branch, run /sdd/pause while on the branch that
 owns the current .specwork state."
 fi
 
@@ -106,7 +106,7 @@ TREE=$(git status --porcelain 2>/dev/null | wc -l | tr -d ' ')
 if [ "$TREE" -gt 0 ]; then
   die "Cannot resume while the current working tree has changes.
 
-Commit, stash, or discard them first, then run /f-resume again."
+Commit, stash, or discard them first, then run /sdd/resume again."
 fi
 
 # ---- step 6: switch to branch and pop stash ---------------------------------
@@ -121,7 +121,7 @@ git switch "$SELECTED_BRANCH" 2>/dev/null || git switch -c "$SELECTED_BRANCH" 2>
 fmt_bold "Restoring work from stash ..."
 git stash pop "$SELECTED_REF"
 
-# /f-pause force-adds the gitignored .specwork/ into the stash so the pipeline
+# /sdd/pause force-adds the gitignored .specwork/ into the stash so the pipeline
 # state survives. On pop, git restores those files to the INDEX (staged) because
 # they don't exist in HEAD — so .specwork/ comes back staged, which must never
 # happen (it's transient, gitignored state). Unstage it: the files stay in the
@@ -142,5 +142,5 @@ done <<< "$STALE"
 echo ""
 echo "Resumed $SELECTED_BRANCH."
 echo ""
-echo "Run /f-status to see where you left off."
-echo "Run /f-implement to continue."
+echo "Run /sdd/status to see where you left off."
+echo "Run /sdd/implement to continue."

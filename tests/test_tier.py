@@ -1,4 +1,4 @@
-"""Tier override (/f-spec --tier) and the plan-required gate of /f-implement."""
+"""Tier override (/sdd/spec --tier) and the plan-required gate of /sdd/implement."""
 import json
 import os
 import subprocess
@@ -127,7 +127,7 @@ class TestTierOverride(TierCase):
 
 class TestOverrideLivesInSpec(TierCase):
     """The override is recorded in the spec's ## Triage section, so it is
-    published with the spec and survives /f-close wiping path.json."""
+    published with the spec and survives /sdd/close wiping path.json."""
 
     SPEC = Path(".specwork/_spec/x-spec.md")
 
@@ -152,7 +152,7 @@ class TestOverrideLivesInSpec(TierCase):
         self.assertIn("- **Automatic tier**: high-risk", text)
 
     def test_spec_alone_keeps_the_override(self):
-        # path.json wiped (/f-close, or a fresh checkout of the spec): the spec
+        # path.json wiped (/sdd/close, or a fresh checkout of the spec): the spec
         # section alone re-applies the override.
         self.spec(KAFKA_SPEC)
         self.triage("--tier", "standard", "no eventing")

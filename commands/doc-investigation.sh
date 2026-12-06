@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# /doc-investigation — capture a session investigation as a structured document
+# /sdd/doc-investigation — capture a session investigation as a structured document
 # in the investigation-registry. Supports bug, exploration, and improvements types.
 #
 # Modes:
@@ -34,7 +34,7 @@ if [ "${1:-}" = "list" ]; then
     fi
   else
     echo "No investigations found for $SERVICE_NAME."
-    echo "Run /doc-investigation in this repo to capture one."
+    echo "Run /sdd/doc-investigation in this repo to capture one."
   fi
   exit 0
 fi

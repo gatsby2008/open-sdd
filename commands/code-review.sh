@@ -37,7 +37,7 @@ echo "Mode: $([ "$RECHECK" = true ] && echo 'recheck' || echo 'normal')"
 # ---- collect diff -----------------------------------------------------------
 
 if [ "$AUDITOR" = true ] && [ -n "$SLUG" ]; then
-  # Auditor mode (/f-commit, high-risk): the branch diff the receipt covers —
+  # Auditor mode (/sdd/commit, high-risk): the branch diff the receipt covers —
   # committed work since the merge-base plus what is staged.
   AUDIT_REF=$(PYTHONPATH="$SCRIPT_DIR/.." python3 -c "from engine.audit import diff_ref; print(diff_ref('$SLUG'))" 2>/dev/null || echo HEAD)
   DIFF=$(git diff --cached "$AUDIT_REF" --unified=5 2>/dev/null || true)
@@ -354,14 +354,14 @@ INSTRUCTIONS
 
 if [ "$AUDITOR" = true ]; then
   cat <<INSTRUCTIONS
-AUDITOR MODE (invoked by /f-commit on a high-risk pipeline): report-only.
+AUDITOR MODE (invoked by /sdd/commit on a high-risk pipeline): report-only.
 Write the report, but do not ask about fixes and do not apply any. Finish by
 stamping the verdict so the same diff is never reviewed twice:
 
   PYTHONPATH="$SCRIPT_DIR/.." python3 -m engine.cli audit-record ${SLUG} "<verdict>"
 
 The verdict is advisory — a FAIL is surfaced to the developer but never
-blocks the commit, and /f-auto does not pause for it.
+blocks the commit, and /sdd/auto does not pause for it.
 
 INSTRUCTIONS
 fi

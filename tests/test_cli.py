@@ -271,7 +271,7 @@ class StepCommandsTestCase(unittest.TestCase):
         self.assertEqual(cmd_precheck(["other"]), 1)
 
     def test_precheck_fresh_passes_when_not_initialized(self):
-        # right after /f-close: dir may exist but no state
+        # right after /sdd/close: dir may exist but no state
         self.assertEqual(cmd_precheck(["--fresh"]), 0)
 
     def test_precheck_fresh_rejects_when_already_initialized(self):
@@ -303,7 +303,7 @@ class StepCommandsTestCase(unittest.TestCase):
 class RiskSignalsTestCase(CliTestCase):
     """cmd_risk_signals prints concrete (deterministic) risk labels, one per line.
 
-    /f-auto uses this to decide whether to pause and ask about the costly test
+    /sdd/auto uses this to decide whether to pause and ask about the costly test
     steps — only hard keyword matches count, not the fuzzy triage tier.
     """
 

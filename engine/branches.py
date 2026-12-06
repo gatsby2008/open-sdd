@@ -27,7 +27,7 @@ def is_feature_branch(branch: str) -> bool:
 
 
 def requires_clean_tree(branch: str) -> bool:
-    """True for shared base branches where /f-start must branch off a clean tree."""
+    """True for shared base branches where /sdd/start must branch off a clean tree."""
     return branch in _SHARED_BASE
 
 

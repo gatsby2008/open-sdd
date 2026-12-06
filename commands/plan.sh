@@ -28,20 +28,20 @@ die() { echo "$*" >&2; exit 1; }
 # ---- step 0: pipeline precondition gate -------------------------------------
 
 engine precheck >/dev/null 2>&1 \
-  || die "No active pipeline (.specwork/ missing or uninitialized). Run /f-start first."
+  || die "No active pipeline (.specwork/ missing or uninitialized). Run /sdd/start first."
 
 # ---- step 1: resolve slug ---------------------------------------------------
 
 SLUG=$(resolve_slug) || die "Could not resolve slug from current branch."
 echo "Slug: $SLUG"
 
-# /f-plan is idempotent. Re-invocation allowed at any time (e.g. after
-# /f-spec adds context mid-implement). Artifact gates below enforce the
+# /sdd/plan is idempotent. Re-invocation allowed at any time (e.g. after
+# /sdd/spec adds context mid-implement). Artifact gates below enforce the
 # real preconditions — no step machine to coordinate with.
 
 # ---- step 2: check required artifacts ---------------------------------------
 
-check_required_artifacts "$SLUG" || die "Required artifacts missing. Run /f-start first."
+check_required_artifacts "$SLUG" || die "Required artifacts missing. Run /sdd/start first."
 
 SPEC_FILE=".specwork/_spec/${SLUG}-spec.md"
 CACHE_FILE=".specwork/_state/${SLUG}-implementation-cache.json"
@@ -51,18 +51,18 @@ CACHE_FILE=".specwork/_state/${SLUG}-implementation-cache.json"
 if ! check_open_questions "$SLUG"; then
   echo ""
   echo "Cannot plan — unresolved Open Questions in spec."
-  echo "Resolve them first, then re-run /f-plan"
+  echo "Resolve them first, then re-run /sdd/plan"
   exit 1
 fi
 
 # ---- step 3.5: no-op when plan is already fresh -----------------------------
 
 # Idempotency: if plan.md exists and is newer than spec_write_timestamp
-# (the canonical "spec changed" marker bumped by /f-spec), there is nothing
+# (the canonical "spec changed" marker bumped by /sdd/spec), there is nothing
 # to regenerate. We compare against the state.json timestamp — NOT against
 # rules.json or cache.json mtimes — because plan.sh itself writes cache.json
 # as a side effect, which would falsely invalidate the no-op on every re-run.
-# Force regeneration: run /f-spec <args> (bumps ts) or delete plan.md.
+# Force regeneration: run /sdd/spec <args> (bumps ts) or delete plan.md.
 PLAN_FILE=".specwork/_plan/${SLUG}-plan.md"
 
 if [ -f "$PLAN_FILE" ]; then
@@ -88,11 +88,11 @@ print(json.loads(p.read_text(encoding='utf-8')).get('spec_write_timestamp', 0) i
     echo "  Spec write:  state.json::spec_write_timestamp=$SPEC_TS"
     echo ""
     echo "To force a regeneration, either:"
-    echo "  - run /f-spec <args> to bump spec_write_timestamp, or"
+    echo "  - run /sdd/spec <args> to bump spec_write_timestamp, or"
     echo "  - delete the plan: rm $PLAN_FILE"
     echo ""
     echo "Next:"
-    echo "  /f-implement"
+    echo "  /sdd/implement"
     exit 0
   fi
 fi
@@ -610,5 +610,5 @@ fi
 echo ""
 echo "Next:"
 echo "  Review the plan, then run:"
-echo "    /f-implement"
+echo "    /sdd/implement"
 echo "============================================================"

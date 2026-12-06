@@ -37,7 +37,7 @@ current_branch() {
 # Agent harnesses drop a project-memory file at the repo root: opencode's /init
 # (and proactive models) write AGENTS.md, Claude writes CLAUDE.md, Gemini writes
 # GEMINI.md. These are legitimate, version-controllable context — not feature WIP
-# — so they must not block /f-start on a base branch. git checkout -b carries them
+# — so they must not block /sdd/start on a base branch. git checkout -b carries them
 # onto the new feature branch, where they get committed with the rest of the work.
 tree_is_clean() {
   git status --porcelain -- . \
@@ -82,7 +82,7 @@ if [ -n "$INPUT_FILE" ]; then
 fi
 
 [ -z "$INPUT" ] && {
-  echo "Usage: /f-start <TICKET-123|description> [extra description] [--branch <name>] [--keep] [--input-file <path>]"
+  echo "Usage: /sdd/start <TICKET-123|description> [extra description] [--branch <name>] [--keep] [--input-file <path>]"
   exit 1
 }
 
@@ -119,7 +119,7 @@ case "$CURRENT" in
     if ! tree_is_clean; then
       echo "Working tree has changes on $CURRENT. Commit or stash first." >&2
       echo "(Agent-memory files like AGENTS.md/CLAUDE.md/GEMINI.md are exempt and" >&2
-      echo " do not block /f-start — they ride onto the new feature branch.)" >&2
+      echo " do not block /sdd/start — they ride onto the new feature branch.)" >&2
       exit 1
     fi
     BASE_BRANCH="$CURRENT"
@@ -135,9 +135,9 @@ if ! PYTHONPATH="$(cd "$SCRIPT_DIR/.." && pwd)" python3 -m engine.cli precheck -
   # Something is in .specwork/, but "active pipeline" and "leftovers from a
   # feature that already merged" are not the same thing and do not take the same
   # advice. .specwork/ is gitignored, so it survives `git checkout` and outlives
-  # the branch it belongs to: merge a feature, never run /f-close, and its state
+  # the branch it belongs to: merge a feature, never run /sdd/close, and its state
   # sits here blocking unrelated new work while we tell the developer to
-  # /f-status their way back into something that already shipped.
+  # /sdd/status their way back into something that already shipped.
   #
   # Classify before printing. Branch on the JSON, never on how branch names look.
   INVENTORY="$(PYTHONPATH="$(cd "$SCRIPT_DIR/.." && pwd)" python3 -m engine.cli pipeline-inventory 2>/dev/null || echo '{}')"
@@ -168,33 +168,33 @@ PY
   if [ -n "${OWNS:-}" ]; then
     # This branch owns the pipeline — the normal "you're mid-feature" case.
     echo "✗ Pipeline already active here — not re-initializing." >&2
-    echo "  • Next step:       run /f-status to see the next pending step" >&2
-    echo "  • Change the spec: run /f-spec" >&2
-    echo "  • Start over:      run /f-close first, then /f-start" >&2
+    echo "  • Next step:       run /sdd/status to see the next pending step" >&2
+    echo "  • Change the spec: run /sdd/spec" >&2
+    echo "  • Start over:      run /sdd/close first, then /sdd/start" >&2
   elif [ "${CLOSABLE_N:-0}" != "0" ]; then
-    # Leftovers whose work already landed. Do not offer /f-status: there is
+    # Leftovers whose work already landed. Do not offer /sdd/status: there is
     # nothing here worth continuing.
     echo "✗ Not starting — .specwork/ still holds a finished pipeline." >&2
     echo "" >&2
     printf '%s\n' "$CLOSABLE_LINES" >&2
     echo "" >&2
     echo "  That work already landed. Clear it, then start again:" >&2
-    echo "    /f-close        # from that branch, or from its base" >&2
-    echo "    /f-start <your input>" >&2
+    echo "    /sdd/close        # from that branch, or from its base" >&2
+    echo "    /sdd/start <your input>" >&2
     if [ -n "${HAS_GONE:-}" ]; then
       echo "" >&2
-      echo "  If '$FIRST_BRANCH' was renamed rather than merged, run /f-resync instead." >&2
+      echo "  If '$FIRST_BRANCH' was renamed rather than merged, run /sdd/resync instead." >&2
     fi
     echo "" >&2
-    echo "  (Merge state is inferred from git — /f-close re-checks before deleting.)" >&2
+    echo "  (Merge state is inferred from git — /sdd/close re-checks before deleting.)" >&2
   else
     # Another branch's pipeline, still in flight. Closing it would destroy
     # unmerged work, so point back at the branch that owns it.
     echo "✗ Not starting — .specwork/ belongs to '$FIRST_BRANCH' (slug '$FIRST_SLUG'), not this branch." >&2
     echo "  It is gitignored, so it did not move when you switched branches." >&2
-    echo "  • Resume it:  switch to '$FIRST_BRANCH' and run /f-status" >&2
-    echo "  • Park it:    switch to '$FIRST_BRANCH' and run /f-pause, then come back" >&2
-    echo "  • Renamed?    run /f-resync if that is this branch under an old name" >&2
+    echo "  • Resume it:  switch to '$FIRST_BRANCH' and run /sdd/status" >&2
+    echo "  • Park it:    switch to '$FIRST_BRANCH' and run /sdd/pause, then come back" >&2
+    echo "  • Renamed?    run /sdd/resync if that is this branch under an old name" >&2
   fi
   exit 1
 fi
@@ -211,14 +211,14 @@ if [ "$INPUT_TYPE" = "jira" ]; then
     echo "  export JIRA_USER=your@email.com" >&2
     echo "  export JIRA_TOKEN=<personal-access-token>" >&2
     echo "" >&2
-    echo "Run /f-start again once Jira is configured." >&2
+    echo "Run /sdd/start again once Jira is configured." >&2
     exit 1
   fi
   echo "Fetching Jira ticket $TICKET..."
   JIRA_JSON=$(jira_fetch_issue_json "$TICKET") || {
     echo "" >&2
     echo "✗ Cannot reach Jira for ticket $TICKET. No pipeline artifacts were created." >&2
-    echo "  Fix the connection or credentials and run /f-start again." >&2
+    echo "  Fix the connection or credentials and run /sdd/start again." >&2
     exit 1
   }
 fi
@@ -438,7 +438,7 @@ if [ "$INPUT_TYPE" = "jira" ]; then
   printf '%s\n' "$JIRA_JSON" | jira_render_issue_markdown > "$SOURCE_FILE"
   echo "Jira data written to $SOURCE_FILE"
   if [ -n "$DESC" ]; then
-    printf '\n## Additional context (from /f-start)\n\n%s\n' "$DESC" >> "$SOURCE_FILE"
+    printf '\n## Additional context (from /sdd/start)\n\n%s\n' "$DESC" >> "$SOURCE_FILE"
   fi
   SOURCE_CONTENT=$(cat "$SOURCE_FILE")
   TITLE=$(printf '%s' "$SOURCE_CONTENT" | head -1 | sed 's/^# //')
@@ -534,12 +534,12 @@ cat > ".specwork/_state/${SLUG}-implementation-cache.json" <<ENDJSON
 }
 ENDJSON
 
-# /f-start does not create spec.md — that is /f-spec's job. /f-spec reads
+# /sdd/start does not create spec.md — that is /sdd/spec's job. /sdd/spec reads
 # source.md (written above) plus templates/spec.md and writes spec.md from
 # scratch on the first call, then refines it on subsequent calls.
 #
-# Downstream gates (check_required_artifacts in /f-plan, /f-implement) require
-# spec.md, so they naturally block until /f-spec has run. The pipeline is
+# Downstream gates (check_required_artifacts in /sdd/plan, /sdd/implement) require
+# spec.md, so they naturally block until /sdd/spec has run. The pipeline is
 # artifact-driven — no current_step tracking, no state machine.
 
 echo ""
@@ -551,10 +551,10 @@ echo "  State:       .specwork/_state/${SLUG}-state.json"
 echo "  Source:      $SOURCE_FILE"
 echo ""
 echo "Next:"
-echo "  /f-spec                          (draft spec.md from source)"
-echo "  /f-spec <files|jira ID|text>     (draft with extra context)"
+echo "  /sdd/spec                          (draft spec.md from source)"
+echo "  /sdd/spec <files|jira ID|text>     (draft with extra context)"
 echo ""
 echo "  After the spec is drafted and Open Questions resolved:"
-echo "    /f-plan       (optional — for 3+ files)"
-echo "    /f-implement   (start implementing)"
+echo "    /sdd/plan       (optional — for 3+ files)"
+echo "    /sdd/implement   (start implementing)"
 echo "============================================================"

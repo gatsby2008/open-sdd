@@ -20,7 +20,7 @@ the user (REF § Prerequisites).
 4. **GIT SAFETY** — Never commit code that fails tests. Never force-push.
    Never push to `main`/`develop` without confirmation.
 5. **GATES** — Open Questions block progression. A high-risk pipeline without a
-   plan blocks `/f-implement`; so does a stale plan. Missing spec blocks everything.
+   plan blocks `/sdd/implement`; so does a stale plan. Missing spec blocks everything.
 6. **CLICKABLE PATHS** — When displaying a spec/plan path (e.g. for Open
    Questions), always use an **absolute path wrapped in single backticks**
    with `:line_number` suffix. Example: `` `/abs/path/repo/.specwork/_spec/slug-spec.md:42` ``
@@ -53,7 +53,7 @@ Every command runs its script (`bash commands/<name>.sh`) first; the script prin
 the context and the instructions to follow. The notes below are what the script
 cannot enforce for you.
 
-### /f-start <ticket-or-text> [--input-file <path>]
+### /sdd/start <ticket-or-text> [--input-file <path>]
 
 Initialize the pipeline and create/select a working branch. Use `--input-file
 <path>` when the description has characters shell quoting would mangle.
@@ -64,19 +64,19 @@ Initialize the pipeline and create/select a working branch. Use `--input-file
    **ask the user**: suggested (default) / custom name / stay on current. Then run
    `bash commands/start.sh <input> --choose A` | `--branch <name>` | `--keep`.
 3. The script writes `source.md` and the state files but **not** `spec.md`, and
-   triage does not run here — there is no spec to classify yet (REF § /f-start —
+   triage does not run here — there is no spec to classify yet (REF § /sdd/start —
    script behavior).
-4. **STOP.** Recommend `/f-spec`, showing the absolute `source.md` path.
+4. **STOP.** Recommend `/sdd/spec`, showing the absolute `source.md` path.
 
-### /f-auto <ticket-or-text> [--input-file <path>]
+### /sdd/auto <ticket-or-text> [--input-file <path>]
 
-Non-interactive happy path: `/f-start → /f-spec → /f-plan → /f-implement →
-/f-commit → /f-mr`, stopping once the MR is open. Never runs `/f-close` or
-`/f-mr-address`. You confirm the branch yourself (as in `/f-start`) before running
+Non-interactive happy path: `/sdd/start → /sdd/spec → /sdd/plan → /sdd/implement →
+/sdd/commit → /sdd/mr`, stopping once the MR is open. Never runs `/sdd/close` or
+`/sdd/mr-address`. You confirm the branch yourself (as in `/sdd/start`) before running
 `auto.sh`; it pauses only on unresolved Open Questions and on the risk-signal test
-gate. Full protocol: REF § /f-auto — full protocol.
+gate. Full protocol: REF § /sdd/auto — full protocol.
 
-### /f-spec [files ... | jira <ticket> | <free text>] [--tier <tier> "<reason>"]
+### /sdd/spec [files ... | jira <ticket> | <free text>] [--tier <tier> "<reason>"]
 
 Owns `spec.md`. **Always run `bash commands/spec.sh` first** — do NOT pre-check
 spec.md yourself; the script detects the mode: **draft** (no spec yet: write it from
@@ -99,27 +99,27 @@ with no arguments is a strict no-op (no write, no timestamp bump).
 - Update `implementation-cache.json` (append-only, deduped). NEVER delete or modify
   `plan.md` — only warn if stale.
 - After writing: `engine.cli bump-spec-ts <slug>`; in draft mode run
-  `commands/triage.sh <slug>` and print the result (REF § /f-spec — after writing
+  `commands/triage.sh <slug>` and print the result (REF § /sdd/spec — after writing
   the spec).
 
 **Forcing the tier:** triage reads keywords, so it can misfire ("does not publish to
 Kafka" still matches `kafka` → high-risk). `--tier <trivial|focused|standard|high-risk>
 "<reason>"` forces the tier, recorded in a `## Triage` section at the end of the spec (published
-with it, so it outlives `/f-close`) and mirrored in `path.json`; sticky across later
+with it, so it outlives `/sdd/close`) and mirrored in `path.json`; sticky across later
 triage runs; `--tier auto` drops it. The reason is mandatory. In refine mode it applies
 immediately (`--tier` alone exits after forcing); in draft mode the triage run applies
 it. Only triage writes `## Triage` — never draft or edit it; refine keeps it verbatim
-and last. REF § /f-spec — forcing the tier.
+and last. REF § /sdd/spec — forcing the tier.
 
-### /f-plan (optional; required for high-risk)
+### /sdd/plan (optional; required for high-risk)
 
 Discover target files and write `plan.md` + `plan.json`. Blocks on unresolved Open
-Questions. Discovery heuristics per stack: REF § /f-plan — discovery steps.
+Questions. Discovery heuristics per stack: REF § /sdd/plan — discovery steps.
 The plan's `## Cross-Service Impact` lists other services whose catalog mentions an
 event, endpoint or queue the spec touches; if the spec changes one of those
 contracts, add a plan Open Question (who must be told/coordinated) — never decide it.
 
-### /f-implement
+### /sdd/implement
 
 Implement the next focused change from the spec.
 
@@ -127,7 +127,7 @@ Implement the next focused change from the spec.
 - Spec must exist
 - No unresolved Open Questions in spec or plan
 - High-risk pipelines need a plan (`PLAN_REQUIRED`); a tier forced with
-  `/f-spec --tier` wins over the automatic one, in both directions
+  `/sdd/spec --tier` wins over the automatic one, in both directions
 - Plan must not be stale (stored `spec_write_timestamp`, not filesystem mtime)
 
 1. Load spec + rules + cache. With a plan, its Target Files are the source of
@@ -140,28 +140,28 @@ Implement the next focused change from the spec.
    persistent failure, append to `_progress/escalations.md` (REF § Escalation
    format) and stop.
 5. Update `implementation-cache.json`.
-6. Recommend: LOW → `/f-commit`; HIGH → `/f-test-design` + `/f-test-impl`, then
-   `/f-commit`.
+6. Recommend: LOW → `/sdd/commit`; HIGH → `/sdd/test-design` + `/sdd/test-impl`, then
+   `/sdd/commit`.
 
-### /f-commit
+### /sdd/commit
 
 1. Run `bash commands/commit.sh` — it stages changes, runs the strict
    test-coverage gate, and prints the context plus the advisory spec-conformance
    line (Behavior ids with no `spec: <slug>#B<n>`-tagged test added on the branch — never
    blocks). On a **high-risk** pipeline whose diff has no audit receipt, it also
-   asks for `/f-code-review --auditor`; record the verdict with `engine.cli
-   audit-record`. Advisory: a FAIL is surfaced, never blocks, and `/f-auto` does
+   asks for `/sdd/code-review --auditor`; record the verdict with `engine.cli
+   audit-record`. Advisory: a FAIL is surfaced, never blocks, and `/sdd/auto` does
    not pause.
 2. Message format: `[TICKET-ID] <type>: <concise description>` — ticket from the
    branch (`feature/JIRA-123-foo` → `[JIRA-123]`), omitted when there is none;
    types `feat` | `fix` | `refactor` | `docs` | `test` | `perf`; under 72 chars,
-   not a copy of the spec title. One logical change per commit (REF § /f-commit —
+   not a copy of the spec title. One logical change per commit (REF § /sdd/commit —
    examples).
 3. Show the message for approval, then `git commit`; the script records the SHA.
 
-`/f-commit` does not run `check.sh` — that gates the push.
+`/sdd/commit` does not run `check.sh` — that gates the push.
 
-### /f-mr
+### /sdd/mr
 
 1. Run `bash commands/mr.sh`. The script checks `gh`/`glab`, rebases if behind the
    base branch, runs the quality gate `commands/check.sh` (project-local override
@@ -169,20 +169,20 @@ Implement the next focused change from the spec.
    from spec + plan, pushes, and creates or updates the MR.
 2. If the check fails, the script prints a **REPAIR LOOP** block and pushes
    nothing. Interactive: ask the user whether to repair. Non-interactive
-   (`/f-auto`): start without asking. Each attempt = fix the code, re-run `/f-mr`;
+   (`/sdd/auto`): start without asking. Each attempt = fix the code, re-run `/sdd/mr`;
    the script guards and counts it (max 3). Green → `NOT PUSHED YET` (rc 1): `git add`
-   the listed paths, `/f-commit`, then `/f-mr`.
-   Full protocol: REF § /f-mr — repair loop.
-3. Confirm the MR URL and the next step (`/f-close` after merge).
+   the listed paths, `/sdd/commit`, then `/sdd/mr`.
+   Full protocol: REF § /sdd/mr — repair loop.
+3. Confirm the MR URL and the next step (`/sdd/close` after merge).
 
-### /f-close [--promote '<json>' | --no-promote]
+### /sdd/close [--promote '<json>' | --no-promote]
 
 1. Run `bash commands/close.sh`. It refuses when `.specwork/` belongs to another
    branch. When the spec was never published to `docs/specs/<slug>-spec.md` it
    prints an `⚠ Spec not published` warning — relay it to the user; it never blocks.
 2. When a spec exists (interactive only), the first pass prints its Safe
    Constraints and resolved OQs and stops without deleting anything: propose at
-   most 4 durable rules, ask the user, then re-run `/f-close --promote '<json>'`
+   most 4 durable rules, ask the user, then re-run `/sdd/close --promote '<json>'`
    (or `--no-promote`). Approved rules are appended to the shared rules (`rules/`,
    legacy `.claude/rules/`) with a provenance marker, never editing existing lines.
 3. (Script) Reverts uncommitted changes, writes the approved rules, deletes
@@ -195,16 +195,16 @@ Each runs its script; read the REF § section when you run it.
 
 | Command | Use | REF § |
 |---------|-----|-------|
-| `/f-status`, `/f-help` | Snapshot and next step | /f-status, /f-help |
-| `/f-pause`, `/f-resume` | Stash / restore a pipeline branch | /f-pause, /f-resume |
-| `/f-resync [--rename-branch <new>]` | Rename artifacts after a branch rename | /f-resync |
-| `/f-code-review [--recheck \| --auditor]` | Review your own diff; never edit source before the user approves the action plan | /f-code-review |
-| `/f-mr-review <branch \| mr-url \| mr-iid>` | Review a peer's MR — read-only, never touches your tree | /f-mr-review |
-| `/f-mr-address` | Work through MR comments one thread at a time | /f-mr-address |
-| `/f-handoff` | Package artifacts for another agent (blocks on OQs) | /f-handoff |
-| `/f-test-design`, `/f-test-impl` | Optional high-risk test steps | /f-test-design, /f-test-impl |
-| `/f-undo` | Discard uncommitted changes reversibly | — |
-| `/doc-*` | Companion docs / ADR commands, no pipeline needed | Companion commands |
+| `/sdd/status`, `/sdd/help` | Snapshot and next step | /sdd/status, /sdd/help |
+| `/sdd/pause`, `/sdd/resume` | Stash / restore a pipeline branch | /sdd/pause, /sdd/resume |
+| `/sdd/resync [--rename-branch <new>]` | Rename artifacts after a branch rename | /sdd/resync |
+| `/sdd/code-review [--recheck \| --auditor]` | Review your own diff; never edit source before the user approves the action plan | /sdd/code-review |
+| `/sdd/mr-review <branch \| mr-url \| mr-iid>` | Review a peer's MR — read-only, never touches your tree | /sdd/mr-review |
+| `/sdd/mr-address` | Work through MR comments one thread at a time | /sdd/mr-address |
+| `/sdd/handoff` | Package artifacts for another agent (blocks on OQs) | /sdd/handoff |
+| `/sdd/test-design`, `/sdd/test-impl` | Optional high-risk test steps | /sdd/test-design, /sdd/test-impl |
+| `/sdd/undo` | Discard uncommitted changes reversibly | — |
+| `/sdd/doc-*` | Companion docs / ADR commands, no pipeline needed | Companion commands |
 
 ### Post-resolution flow (all commands)
 
@@ -214,7 +214,7 @@ When a user says all Open Questions are resolved (or you detect it via
 1. Count remaining open OQs in spec and plan:
    `grep -c '^\s*-\s*\[\s\]' .specwork/_spec/<slug>-spec.md`
 2. If OQs still remain, list them and ask the user for input.
-3. Otherwise, recommend the next step (`/f-plan` or `/f-implement`)
+3. Otherwise, recommend the next step (`/sdd/plan` or `/sdd/implement`)
    based on the ticket's `ticket_type` in state.json.
 
 The pipeline has no state machine. Each command independently checks artifact
@@ -225,17 +225,17 @@ preconditions (spec.md exists, OQs resolved, plan not stale, etc.).
 | Gate | Function | Failure behavior |
 |------|----------|-----------------|
 | Open Questions | `check_open_questions` | Abort, list unresolved items |
-| Plan required | `engine.tier.plan_required` (in `implement-check`) | High-risk without a plan: abort, recommend `/f-plan` or `/f-spec --tier` |
-| Plan staleness | `check_plan_staleness` | Abort, recommend re-run `/f-plan` |
+| Plan required | `engine.tier.plan_required` (in `implement-check`) | High-risk without a plan: abort, recommend `/sdd/plan` or `/sdd/spec --tier` |
+| Plan staleness | `check_plan_staleness` | Abort, recommend re-run `/sdd/plan` |
 | Required artifacts | `check_required_artifacts` | Abort, list missing files |
-| Test coverage | `engine.cli coverage-check` (in `/f-commit`) | Abort the commit; add a test or waive with a reason |
+| Test coverage | `engine.cli coverage-check` (in `/sdd/commit`) | Abort the commit; add a test or waive with a reason |
 | Quality (`check.sh`) | `commands/mr.sh` | Abort the push |
-| Spec conformance | `engine.cli conformance-check` (in `/f-commit`) | Advisory — lists Behavior ids with no tagged test |
-| High-risk auditor | `engine.cli audit-required` (in `/f-commit`) | Advisory — asks for `/f-code-review --auditor` once per diff |
+| Spec conformance | `engine.cli conformance-check` (in `/sdd/commit`) | Advisory — lists Behavior ids with no tagged test |
+| High-risk auditor | `engine.cli audit-required` (in `/sdd/commit`) | Advisory — asks for `/sdd/code-review --auditor` once per diff |
 | Risk signals | `detect_risk_signals` | Advisory — annotates plan. Signals: db-migration, auth-security, breaking-api, data-destructive, concurrency (backend) + component-api, state-management, accessibility, routing, data-fetching, ui-migration (frontend) |
 | Spec consistency | `check_spec_consistency` | Appends plan Open Questions |
 
-Branch-match is **not** a blocking gate: `/f-status` and `/f-help` surface a
+Branch-match is **not** a blocking gate: `/sdd/status` and `/sdd/help` surface a
 recorded-vs-current branch mismatch inline (the engine exposes `check_branch_match`
 in `engine/gates.py` for callers that want it). Stack detection: REF § Stack detection.
 

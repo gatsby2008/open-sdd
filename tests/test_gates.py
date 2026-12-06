@@ -136,7 +136,7 @@ class GatesTestCase(unittest.TestCase):
         self.assertFalse(status["is_base_branch"])
 
     def test_pipeline_branch_status_is_base_branch(self):
-        # The "MR merged, back on main, now cleaning up" case /f-close is
+        # The "MR merged, back on main, now cleaning up" case /sdd/close is
         # meant to allow without a hard-stop.
         self._init_git_and_branch("main")
         (SPECWORK / "_state").mkdir(parents=True, exist_ok=True)
@@ -150,7 +150,7 @@ class GatesTestCase(unittest.TestCase):
         self.assertEqual(status["recorded_branch"], "feature/ZZZ")
 
     def test_pipeline_branch_status_unrelated_third_branch(self):
-        # Regression for the /f-close data-loss bug: a brand-new branch for
+        # Regression for the /sdd/close data-loss bug: a brand-new branch for
         # unrelated work, with only another branch's leftover pipeline on
         # disk. Neither owns_pipeline nor is_base_branch should be true.
         self._init_git_and_branch("feature/mybranch")
@@ -241,7 +241,7 @@ class GatesTestCase(unittest.TestCase):
 
     def test_pipeline_inventory_current_is_active_and_never_closable(self):
         # Even with a stub that would report it merged, the branch's own
-        # pipeline is never probed — /f-status must still say "continue".
+        # pipeline is never probed — /sdd/status must still say "continue".
         self._write_state("zzz", "feature/ZZZ")
         git = self._fake_git(branches=["feature/ZZZ", "main"], merged=["feature/ZZZ"])
         inv = pipeline_inventory("feature/ZZZ", git)
@@ -264,7 +264,7 @@ class GatesTestCase(unittest.TestCase):
 
     def test_pipeline_inventory_open_orphan_is_not_closable(self):
         # Someone else's in-flight pipeline: an orphan here, but telling the
-        # user to /f-close it would destroy unmerged work.
+        # user to /sdd/close it would destroy unmerged work.
         self._write_state("zzz", "feature/ZZZ")
         inv = pipeline_inventory("feature/other", self._fake_git(branches=["feature/ZZZ", "main"]))
         self.assertEqual([x["slug"] for x in inv["orphans"]], ["zzz"])

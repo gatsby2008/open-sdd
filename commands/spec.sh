@@ -19,7 +19,7 @@ done
 set -- "${REST[@]+"${REST[@]}"}"
 
 # Capture argc before `set -- $@` consumers (the input-parse loop) drain it.
-# Drives the no-op path below: /f-spec with no args in refine mode is idempotent.
+# Drives the no-op path below: /sdd/spec with no args in refine mode is idempotent.
 ARGC=$#
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -38,12 +38,12 @@ engine() { PYTHONPATH="$ENGINE_ROOT" python3 -m engine.cli "$@"; }
 # ---- step 0: pipeline precondition ------------------------------------------
 
 engine precheck >/dev/null 2>&1 \
-  || die "No active pipeline (.specwork/ missing or uninitialized). Run /f-start first."
+  || die "No active pipeline (.specwork/ missing or uninitialized). Run /sdd/start first."
 
 # ---- step 1: resolve slug ---------------------------------------------------
 
 SLUG=$(resolve_slug 2>/dev/null || echo "")
-[ -n "$SLUG" ] || die "Could not resolve slug from current branch. Run /f-start first."
+[ -n "$SLUG" ] || die "Could not resolve slug from current branch. Run /sdd/start first."
 
 source "$LIB_DIR/non_interactive.sh"
 hydrate_non_interactive_from_state "$SLUG"
@@ -53,16 +53,16 @@ SPEC_FILE=".specwork/_spec/${SLUG}-spec.md"
 SOURCE_FILE=".specwork/_spec/${SLUG}-source.md"
 CACHE_FILE=".specwork/_state/${SLUG}-implementation-cache.json"
 
-[ -f "$STATE_FILE" ] || die "Missing state file: $STATE_FILE. Run /f-start first."
+[ -f "$STATE_FILE" ] || die "Missing state file: $STATE_FILE. Run /sdd/start first."
 
 echo "Slug: $SLUG"
 
 # ---- step 2: detect mode (draft vs refine) ----------------------------------
 
-# /f-start does NOT create spec.md — it only writes source.md and the state
-# files. /f-spec owns spec.md: draft mode (file missing) generates it from
+# /sdd/start does NOT create spec.md — it only writes source.md and the state
+# files. /sdd/spec owns spec.md: draft mode (file missing) generates it from
 # source.md + templates/spec.md + optional args; refine mode (file exists)
-# integrates new context. To reset the spec, delete the file and re-run /f-spec.
+# integrates new context. To reset the spec, delete the file and re-run /sdd/spec.
 if [ ! -f "$SPEC_FILE" ]; then
   MODE="draft"
 else
@@ -83,7 +83,7 @@ if [ -n "$TIER" ]; then
     *) die "Unknown tier '$TIER' — expected trivial, focused, standard, high-risk or auto." ;;
   esac
   [ "$TIER" = "auto" ] || [ -n "$(echo "$TIER_REASON" | xargs)" ] \
-    || die "A tier override needs a reason: /f-spec --tier $TIER \"<reason>\""
+    || die "A tier override needs a reason: /sdd/spec --tier $TIER \"<reason>\""
 fi
 if [ -n "$TIER" ] && [ "$MODE" = "refine" ]; then
   bash "$SCRIPT_DIR/triage.sh" "$SLUG" --tier "$TIER" "$TIER_REASON" >/dev/null \
@@ -91,7 +91,7 @@ if [ -n "$TIER" ] && [ "$MODE" = "refine" ]; then
   if [ "$ARGC" -eq 0 ]; then
     echo ""
     echo "Tier forced and recorded in spec.md's ## Triage section (nothing else changed; the plan stays fresh)."
-    echo "/f-implement's plan-required gate follows the new tier."
+    echo "/sdd/implement's plan-required gate follows the new tier."
     exit 0
   fi
 fi
@@ -100,7 +100,7 @@ fi
 
 # In refine mode with no arguments there is nothing to integrate — exit cleanly
 # without bumping spec_write_timestamp and without printing INSTRUCTIONS.
-# /f-spec called twice in a row should be a no-op the second time.
+# /sdd/spec called twice in a row should be a no-op the second time.
 if [ "$MODE" = "refine" ] && [ "$ARGC" -eq 0 ]; then
   echo ""
   echo "==================================================="
@@ -111,19 +111,19 @@ if [ "$MODE" = "refine" ] && [ "$ARGC" -eq 0 ]; then
   echo "No arguments passed — nothing to refine, nothing changed."
   echo ""
   echo "To refine the spec, pass additional context:"
-  echo "  /f-spec <file> [<file> ...]        — add file context"
-  echo "  /f-spec jira <TICKET>              — add Jira ticket context"
-  echo "  /f-spec \"free text\"                — add free text"
-  echo "  /f-spec <file> jira <TICKET> \"...\" — combine sources"
-  echo "  /f-spec --tier <tier> \"<reason>\"   — force the triage tier (auto = drop)"
+  echo "  /sdd/spec <file> [<file> ...]        — add file context"
+  echo "  /sdd/spec jira <TICKET>              — add Jira ticket context"
+  echo "  /sdd/spec \"free text\"                — add free text"
+  echo "  /sdd/spec <file> jira <TICKET> \"...\" — combine sources"
+  echo "  /sdd/spec --tier <tier> \"<reason>\"   — force the triage tier (auto = drop)"
   echo ""
   TICKET_TYPE=$(python3 -c "import json; print(json.load(open('$STATE_FILE')).get('ticket_type',''))" 2>/dev/null || echo "")
   echo "Next:"
   if [ "$TICKET_TYPE" = "high-risk" ] || [ "$TICKET_TYPE" = "standard" ]; then
-    echo "  /f-plan        (required — discover target files)"
+    echo "  /sdd/plan        (required — discover target files)"
   else
-    echo "  /f-plan        (discover target files)"
-    echo "  /f-implement   (start implementing directly)"
+    echo "  /sdd/plan        (discover target files)"
+    echo "  /sdd/implement   (start implementing directly)"
   fi
   exit 0
 fi
@@ -136,8 +136,8 @@ for f in "$STATE_FILE" ".specwork/_state/${SLUG}-rules.json" "$CACHE_FILE" "$SOU
 done
 
 if [ -n "$MISSING" ]; then
-  die "Missing required artifacts (all written by /f-start):
-${MISSING}Run /f-start first."
+  die "Missing required artifacts (all written by /sdd/start):
+${MISSING}Run /sdd/start first."
 fi
 
 # ---- step 4: collect input context ------------------------------------------
@@ -212,7 +212,7 @@ if [ "$MODE" = "refine" ]; then
       SPEC_TS=$(python3 -c "import json; print(json.load(open('$STATE_FILE'))['spec_write_timestamp'])" 2>/dev/null || echo "0")
       if [ "$PLAN_MTIME" != "0" ] && [ "$SPEC_TS" != "0" ] && [ "$PLAN_MTIME" -lt "$SPEC_TS" ]; then
         WARNINGS+="⚠  .specwork/_plan/${SLUG}-plan.md is older than the spec"$'\n'
-        WARNINGS+="    Run /f-plan to regenerate (it is idempotent)."$'\n'
+        WARNINGS+="    Run /sdd/plan to regenerate (it is idempotent)."$'\n'
       fi
     fi
   fi
@@ -245,7 +245,7 @@ echo ""
 
 if [ "$MODE" = "draft" ]; then
   echo "==================================================="
-  echo " SOURCE (immutable, set by /f-start)"
+  echo " SOURCE (immutable, set by /sdd/start)"
   echo "==================================================="
   echo ""
   if [ -f "$SOURCE_FILE" ]; then
@@ -319,10 +319,10 @@ Rules:
    you would otherwise have to guess.
 5. Each ## Behavior item starts with a stable id: \`1. **B1** — <behavior>\`,
    numbered B1, B2, … in order. Tests reference these ids qualified by the
-   slug (\`spec: ${SLUG}#B<n>\`) and /f-commit reports any id no test covers.
+   slug (\`spec: ${SLUG}#B<n>\`) and /sdd/commit reports any id no test covers.
 6. NEVER touch .specwork/_spec/${SLUG}-source.md — it is immutable.
 7. Do not write a ## Triage section. Only triage.sh writes or removes it
-   (it records a tier forced with /f-spec --tier).
+   (it records a tier forced with /sdd/spec --tier).
 
 If new context (files, jira, free text) was supplied above, fold
 it into the relevant sections.
@@ -347,7 +347,7 @@ Rules:
    Behavior. Specs drafted before ids existed stay as they are — id only
    Behaviors the input adds.
 6. Keep ## Triage (when present) verbatim and last. It is the record of a tier
-   forced with /f-spec --tier; only triage.sh writes or removes it.
+   forced with /sdd/spec --tier; only triage.sh writes or removes it.
 
 Mapping guidance:
 
@@ -376,7 +376,7 @@ INSTRUCTIONS
 if [ "$MODE" = "draft" ]; then
   cat <<INSTRUCTIONS
 On the first draft, run triage now that the spec body has real content
-(triage reads ## Behavior and ## Implementation Context — until /f-spec
+(triage reads ## Behavior and ## Implementation Context — until /sdd/spec
 creates spec.md, triage has nothing to classify):
 
   ./commands/triage.sh $SLUG${TIER:+ --tier $TIER \"$TIER_REASON\"}
@@ -388,8 +388,8 @@ If Open Questions remain, re-run ./commands/spec.sh with more context to
 resolve them before continuing.
 
 Next:
-  /f-plan       (recommended for 3+ files)
-  /f-implement   (small / obvious changes — inline discovery)
+  /sdd/plan       (recommended for 3+ files)
+  /sdd/implement   (small / obvious changes — inline discovery)
 
 INSTRUCTIONS
 else
@@ -402,7 +402,7 @@ else
 Downstream gates detect the bump above via spec_write_timestamp and will
 block until either:
   - plan.md is refreshed (./commands/plan.sh, idempotent), or
-  - plan.md is removed and /f-implement falls back to inline discovery.
+  - plan.md is removed and /sdd/implement falls back to inline discovery.
 
 If the refine resolved Open Questions that were previously open, mention
 that in the summary so the developer knows the gate path is now clear.
@@ -412,15 +412,15 @@ INSTRUCTIONS
 
   if [ "$PLAN_EXISTS" = "true" ]; then
     cat <<INSTRUCTIONS
-  /f-plan       (recommended — plan.md is now stale relative to the new spec)
-  /f-implement   (will block on staleness until /f-plan refreshes plan.md,
+  /sdd/plan       (recommended — plan.md is now stale relative to the new spec)
+  /sdd/implement   (will block on staleness until /sdd/plan refreshes plan.md,
                   or delete plan.md to fall back to inline discovery)
 
 INSTRUCTIONS
   else
     cat <<INSTRUCTIONS
-  /f-plan       (optional — for 3+ files)
-  /f-implement   (inline discovery from the spec)
+  /sdd/plan       (optional — for 3+ files)
+  /sdd/implement   (inline discovery from the spec)
 
 INSTRUCTIONS
   fi
@@ -443,7 +443,7 @@ After writing the spec, run these steps in order without pausing:
 1. PYTHONPATH="$ENGINE_ROOT" python3 -m engine.cli bump-spec-ts $SLUG
 
 2. PYTHONPATH="$ENGINE_ROOT" python3 -m engine.cli check $SLUG
-   - UNRESOLVED_OQS  → report them and STOP. Re-run /f-spec with the answers.
+   - UNRESOLVED_OQS  → report them and STOP. Re-run /sdd/spec with the answers.
    - GATES_PASSED    → continue:
 
 3. bash $SCRIPT_DIR/plan.sh
@@ -461,10 +461,10 @@ if p.exists():
     p.write_text(json.dumps(d, indent=2) + '\n')
 "
 
-6. Run /f-commit — it runs the coverage gate, commits, and (with the flag set
-   above) continues automatically to /f-mr. STOP at the open MR.
+6. Run /sdd/commit — it runs the coverage gate, commits, and (with the flag set
+   above) continues automatically to /sdd/mr. STOP at the open MR.
 
-Do NOT run /f-close or /f-mr-address — those are post-merge, human-gated steps.
+Do NOT run /sdd/close or /sdd/mr-address — those are post-merge, human-gated steps.
 INSTRUCTIONS
 fi
 

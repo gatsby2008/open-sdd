@@ -1,9 +1,9 @@
-"""Plan a raw -> wiki ingest — the logic behind /doc-ingest.
+"""Plan a raw -> wiki ingest — the logic behind /sdd/doc-ingest.
 
 The `doc-*` commands write the append-only `raw/` registries. When the registry
 root is the `raw/` half of a two-layer vault (a `wiki/` sibling, per the
-Karpathy model), `/doc-ingest` compiles that material into the interconnected
-wiki layer that `/doc-ask` navigates.
+Karpathy model), `/sdd/doc-ingest` compiles that material into the interconnected
+wiki layer that `/sdd/doc-ask` navigates.
 
 This module only answers questions — it never writes to the wiki (the model
 does, following the vault schema):
@@ -125,7 +125,7 @@ def plan(raw: Path, target: Optional[str] = None) -> IngestPlan:
                    "'session', or nothing to compile what is un-ingested.")
     elif not _inside(candidate, raw):
         p.error = (f"{wanted} is outside {raw}.\n"
-                   "raw/ is the append-only source of truth; /doc-ingest only "
+                   "raw/ is the append-only source of truth; /sdd/doc-ingest only "
                    "compiles files that live under it.")
     elif candidate.suffix != ".md":
         p.error = f"{wanted} is not a markdown file."
@@ -136,7 +136,7 @@ def plan(raw: Path, target: Optional[str] = None) -> IngestPlan:
 
 
 def render(p: IngestPlan) -> str:
-    """The context block /doc-ingest prints before its instructions."""
+    """The context block /sdd/doc-ingest prints before its instructions."""
     vault = p.raw.parent
     out = [f"Vault: {vault}",
            f"Raw: {p.raw}",

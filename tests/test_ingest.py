@@ -1,4 +1,4 @@
-"""engine/ingest.py — the raw -> wiki planner behind /doc-ingest."""
+"""engine/ingest.py — the raw -> wiki planner behind /sdd/doc-ingest."""
 import os
 import tempfile
 import unittest

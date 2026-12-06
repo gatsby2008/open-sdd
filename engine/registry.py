@@ -1,7 +1,7 @@
-"""Selective retrieval over the doc registries — the logic behind /doc-ask.
+"""Selective retrieval over the doc registries — the logic behind /sdd/doc-ask.
 
-One query reads the four registries written by /doc-catalog, /doc-adr, /doc-spec
-(/f-mr) and /doc-investigation and prints, for the model to answer from:
+One query reads the four registries written by /sdd/doc-catalog, /sdd/doc-adr, /sdd/doc-spec
+(/sdd/mr) and /sdd/doc-investigation and prints, for the model to answer from:
 
   1. an INDEX of every in-scope document (always — the fallback when term search
      misses, e.g. a Spanish question over English docs);
@@ -333,10 +333,10 @@ def catalog_freshness(catalog: Path, repo: str = ".") -> str:
     sha = verified_at(catalog.read_text(errors="replace"))
     if not sha:
         return ("not tracked — the catalog has no 'Verified at' commit; regenerate it "
-                "with /doc-catalog to start tracking")
+                "with /sdd/doc-catalog to start tracking")
     if _git(["cat-file", "-e", f"{sha}^{{commit}}"], repo) is None:
         return (f"verified at {sha}, which is not in this repo's history (rebased, or "
-                "generated from another clone) — regenerate with /doc-catalog")
+                "generated from another clone) — regenerate with /sdd/doc-catalog")
     count = int(_git(["rev-list", "--count", f"{sha}..HEAD"], repo) or 0)
     if count == 0:
         return f"up to date — verified at {sha}, which is HEAD"
@@ -345,7 +345,7 @@ def catalog_freshness(catalog: Path, repo: str = ".") -> str:
     msg = f"{count} commit(s) since it was verified at {sha}; {len(changed)} code file(s) changed"
     if changed:
         msg += ": " + ", ".join(changed[:5]) + (" …" if len(changed) > 5 else "")
-        msg += f" — regenerate with /doc-catalog if endpoints, events or integrations changed"
+        msg += f" — regenerate with /sdd/doc-catalog if endpoints, events or integrations changed"
     return msg
 
 
@@ -441,7 +441,7 @@ def render_impact(spec_text: str, own_service: str, root: Optional[Path] = None)
     max_age = int(os.environ.get("OPEN_SDD_CATALOG_MAX_AGE_DAYS", CATALOG_MAX_AGE_DAYS))
     out.append(f"Other services whose catalog mentions an identifier this spec touches "
                f"({len(catalogs)} catalog(s) checked). Confirm each before changing a "
-               f"contract; `/doc-ask <identifier>` gives the details.")
+               f"contract; `/sdd/doc-ask <identifier>` gives the details.")
     out.append("")
     out.append("| Identifier | Service | Section | Catalog line |")
     out.append("|---|---|---|---|")
@@ -608,8 +608,8 @@ def render(res: Result) -> str:
     if not res.scope:
         out.append(f"No documents found in {res.root}"
                    + (f" for service '{q.service}'" if q.service else "") + ".")
-        out.append("Write them with /doc-catalog, /doc-adr, /doc-spec (or /f-mr) "
-                   "and /doc-investigation, then ask again.")
+        out.append("Write them with /sdd/doc-catalog, /sdd/doc-adr, /sdd/doc-spec (or /sdd/mr) "
+                   "and /sdd/doc-investigation, then ask again.")
         return "\n".join(out) + "\n"
 
     wiki = wiki_status(res.root, res.scope)
@@ -654,7 +654,7 @@ def render(res: Result) -> str:
         if age is not None and age > max_age:
             out.append(f"⚠ This catalog was last regenerated {age} days ago; the service may "
                        f"have changed since. Say so if the answer depends on it "
-                       f"(/doc-catalog in that repo refreshes it).")
+                       f"(/sdd/doc-catalog in that repo refreshes it).")
         out.append("=" * 72)
         out.append(body.rstrip("\n"))
         out.append("")
