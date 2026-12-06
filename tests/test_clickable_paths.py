@@ -171,7 +171,7 @@ class TestGateAbortOutput(TmpArtifactCase):
             "Unresolved Open Questions:\n"
             f"  - `{abs_spec}:3`  (1 item)\n"
             f"  - `{abs_plan}:3`  (1 item)\n\n"
-            "Resolve them in the respective file, then re-run /f-implement.\n"
+            "Resolve them in the respective file, then re-run /sdd/implement.\n"
         )
         self.assertIn(abs_spec, output)
         self.assertIn(abs_plan, output)

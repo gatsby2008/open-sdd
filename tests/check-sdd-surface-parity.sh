@@ -14,9 +14,21 @@ if grep -q 'install_cmd "refine"' "$INSTALL_SH"; then
   exit 1
 fi
 
-# Ensure cleanup of stale installed command remains.
-grep -q 'f-refine.md' "$INSTALL_SH" || {
+# Ensure cleanup of stale installed command remains (names in the legacy list
+# are removed as "${COMMANDS_ROOT}/<name>.md").
+grep -qw 'f-refine' "$INSTALL_SH" || {
   echo "PARITY FAIL: install.sh should clean stale f-refine.md" >&2
+  exit 1
+}
+
+# Commands live in commands/sdd/ (run as /sdd/<name>); the flat f-<name>.md
+# copies an older install left in commands/ must be removed.
+grep -q 'CMD_DIR="${COMMANDS_ROOT}/sdd"' "$INSTALL_SH" || {
+  echo "PARITY FAIL: install.sh should write commands into commands/sdd/" >&2
+  exit 1
+}
+grep -q 'rm -f "${COMMANDS_ROOT}/f-${name}.md"' "$INSTALL_SH" || {
+  echo "PARITY FAIL: install.sh should remove flat f-<name>.md from older installs" >&2
   exit 1
 }
 
@@ -39,7 +51,7 @@ for gone in doc-publish adr-publish spec-publish doc-query adr-query spec-query 
 done
 
 # Ensure cleanup of the dropped doc-freshness command remains.
-grep -q 'doc-freshness.md' "$INSTALL_SH" || {
+grep -qw 'doc-freshness' "$INSTALL_SH" || {
   echo "PARITY FAIL: install.sh should clean stale doc-freshness.md" >&2
   exit 1
 }

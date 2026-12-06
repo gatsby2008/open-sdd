@@ -22,7 +22,7 @@ STATE_FILE=""
 
 if [ -z "$SLUG" ] || [ ! -f "$STATE_FILE" ]; then
   die "No active pipeline state found for this branch.
-Run /f-start first or switch to the branch that owns .specwork/."
+Run /sdd/start first or switch to the branch that owns .specwork/."
 fi
 
 echo "Branch: $BRANCH"
@@ -61,4 +61,4 @@ echo ""
 echo "Paused $BRANCH → stash saved."
 echo ""
 echo "You can now switch to any branch you need."
-echo "Resume later with: /f-resume"
+echo "Resume later with: /sdd/resume"

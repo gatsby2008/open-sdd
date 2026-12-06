@@ -26,7 +26,7 @@ STATE_FILE=".specwork/_state/${SLUG}-state.json"
 SPEC_FILE=".specwork/_spec/${SLUG}-spec.md"
 PLAN_JSON_FILE=".specwork/_plan/${SLUG}-plan.json"
 
-# /f-mr is artifact-driven and re-runnable. Standalone (git-only) mode allowed
+# /sdd/mr is artifact-driven and re-runnable. Standalone (git-only) mode allowed
 # when no pipeline state exists — MR description is generated from git history.
 
 # ---- pre-flight -------------------------------------------------------------
@@ -62,7 +62,7 @@ fi
 AHEAD=$(git rev-list --count "$BASE_REF..HEAD" 2>/dev/null || echo 0)
 if [ "$AHEAD" -eq 0 ]; then
   echo "No commits on '$BRANCH' beyond '$BASE_REF' — nothing to open an MR for."
-  echo "Commit your work first (/f-commit)."
+  echo "Commit your work first (/sdd/commit)."
   exit 1
 fi
 
@@ -74,11 +74,11 @@ fi
 
 # ---- repair loop pre-check (engine/repair.py) ----------------------------------
 # A repair loop opens when the quality gate below fails. While it is open, every
-# /f-mr run first re-runs its guard and counts the attempt — before the rebase, so
+# /sdd/mr run first re-runs its guard and counts the attempt — before the rebase, so
 # the loop's base never moves under the guard. Nothing is pushed until the loop
-# closes green. repair-pre runs on every /f-mr, loop or not: it also notes when
+# closes green. repair-pre runs on every /sdd/mr, loop or not: it also notes when
 # this check.sh run starts, so only the test reports it writes are read (the
-# outcome check). It prints NONE when no loop is open. REF § /f-mr — repair loop.
+# outcome check). It prints NONE when no loop is open. REF § /sdd/mr — repair loop.
 
 REPAIR_OUT=$(engine repair-pre) || { echo "$REPAIR_OUT"; exit 1; }
 REPAIR_STEP=$(printf '%s\n' "$REPAIR_OUT" | tail -1)
@@ -117,7 +117,7 @@ if [ "$BEHIND" -gt 0 ]; then
         echo "Rebase successful."
         bash "$CHECK_SCRIPT" || die "Checks failed after rebase. Fix issues before retrying."
       else
-        die "Rebase conflicts detected. Resolve them manually, then run /f-mr again."
+        die "Rebase conflicts detected. Resolve them manually, then run /sdd/mr again."
       fi
       ;;
     skip|s)
@@ -132,7 +132,7 @@ elif [ "$REPAIR_STEP" = "NONE" ]; then
 fi
 
 # ---- quality gate: run tests before every push --------------------------------
-# /f-commit does not run check.sh; this is the only place it gates. It runs before
+# /sdd/commit does not run check.sh; this is the only place it gates. It runs before
 # the host CLI checks, so a red build can be repaired without gh/glab set up.
 # Skipped only when the rebase above already ran it on this exact HEAD, or when a
 # repair loop already saw this exact content pass (SKIP_CHECK).
@@ -145,10 +145,10 @@ print_repair_block() {
   echo "$1"
   echo ""
   fmt_bold "REPAIR LOOP ($mode)"
-  echo "  Fix the code within the spec, then re-run /f-mr — it re-checks the guard,"
+  echo "  Fix the code within the spec, then re-run /sdd/mr — it re-checks the guard,"
   echo "  counts the attempt (max 3) and re-runs the checks. Never edit check.sh or a"
   echo "  test-runner config, change or delete existing tests, or skip one."
-  echo "  REF § /f-mr — repair loop."
+  echo "  REF § /sdd/mr — repair loop."
 }
 
 if [ "$REBASED" = true ]; then
@@ -178,7 +178,7 @@ REPAIR_NOTE=$(printf '%s\n' "$GREEN_OUT" | sed -n 's/^MR_NOTE: //p')
 case "$GREEN_RC" in
   0) ;;
   4) echo ""
-     echo "NOT PUSHED YET: stage the files listed above, commit with /f-commit, then re-run /f-mr."
+     echo "NOT PUSHED YET: stage the files listed above, commit with /sdd/commit, then re-run /sdd/mr."
      exit 1 ;;
   *) exit 1 ;;
 esac
@@ -217,7 +217,7 @@ echo ""
 fmt_bold "Building merge request..."
 
 # Lines the reviewer must see, appended to the Description: a tier forced with
-# /f-spec --tier (it can mean the plan or the high-risk steps were skipped) and
+# /sdd/spec --tier (it can mean the plan or the high-risk steps were skipped) and
 # a flaky pass reported by the repair loop. Each is empty when it does not apply.
 MR_NOTES=$(engine triage "$SLUG" --mr-note 2>/dev/null || true)
 if [ -n "${REPAIR_NOTE:-}" ]; then
@@ -330,7 +330,7 @@ Not force-pushing automatically. Inspect what's there first:
   git rebase origin/$BRANCH             # incorporate it, if safe
   git push --force-with-lease -u origin $BRANCH
 
-Then re-run /f-mr."
+Then re-run /sdd/mr."
 fi
 
 # ---- determine MR title -----------------------------------------------------
@@ -442,7 +442,7 @@ if [ -f "$SPEC_FILE" ]; then
   if [ "$RESOLVED_OQS" -gt 0 ]; then
     echo ""
     echo "Tip: this spec had Open Questions resolved during planning."
-    echo "Consider running: /doc-adr open-questions"
+    echo "Consider running: /sdd/doc-adr open-questions"
     echo "to capture those decisions as ADRs in the central registry before the MR is merged."
   fi
 fi
@@ -450,4 +450,4 @@ fi
 echo ""
 echo "Next steps:"
 echo "  - Review the MR at $MR_URL"
-echo "  - After merge, run: /f-close"
+echo "  - After merge, run: /sdd/close"

@@ -39,13 +39,13 @@ You don't need the full pipeline to get the quality helpers. Three commands are
 
 | Command | What it does standalone |
 |---------|-------------------------|
-| **`/f-commit`** | Semantic commit message |
-| **`/f-mr`** | MR description & creation |
-| **`/f-code-review`** | Stack-aware quality + security review of your own diff |
-| **`/f-undo`** | Discard uncommitted changes — reversible (`--restore` to recover, `--hard --force` to discard permanently) |
+| **`/sdd/commit`** | Semantic commit message |
+| **`/sdd/mr`** | MR description & creation |
+| **`/sdd/code-review`** | Stack-aware quality + security review of your own diff |
+| **`/sdd/undo`** | Discard uncommitted changes — reversible (`--restore` to recover, `--hard --force` to discard permanently) |
 
-The vibe loop: code freely → `/f-code-review` (optional) → `/f-commit` → `/f-mr`
-(and `/f-undo` to roll back uncommitted changes at any point).
+The vibe loop: code freely → `/sdd/code-review` (optional) → `/sdd/commit` → `/sdd/mr`
+(and `/sdd/undo` to roll back uncommitted changes at any point).
 
 ### Full pipeline
 
@@ -53,18 +53,18 @@ Reach for the spec-driven pipeline when the change is multi-file, high-risk, or
 worth a durable spec:
 
 ```bash
-/f-start MYYES-123     # or: /f-start "fix duplicate leads when applicationId is null"
-/f-spec                # draft the spec from the captured source
-/f-plan                # (optional) discover target files + draft a plan
-/f-implement           # implement one focused step (repeat N times)
-/f-commit              # one commit for all accumulated changes
-/f-mr                  # validate, push, create the MR
+/sdd/start MYYES-123     # or: /sdd/start "fix duplicate leads when applicationId is null"
+/sdd/spec                # draft the spec from the captured source
+/sdd/plan                # (optional) discover target files + draft a plan
+/sdd/implement           # implement one focused step (repeat N times)
+/sdd/commit              # one commit for all accumulated changes
+/sdd/mr                  # validate, push, create the MR
 ```
 
 Or drive it non-interactively through to the MR in one call:
 
 ```bash
-/f-auto "summary: … behaviour: … scope: … safe constraints: …"
+/sdd/auto "summary: … behaviour: … scope: … safe constraints: …"
 ```
 
 ---
@@ -81,9 +81,9 @@ Or drive it non-interactively through to the MR in one call:
 
 ## Notes
 
-- `/f-help` — where am I, what's next.
-- `/f-status` — detailed pipeline progress.
-- For requirements changes, run `/f-spec` instead of editing the spec by hand.
+- `/sdd/help` — where am I, what's next.
+- `/sdd/status` — detailed pipeline progress.
+- For requirements changes, run `/sdd/spec` instead of editing the spec by hand.
 
 ---
 

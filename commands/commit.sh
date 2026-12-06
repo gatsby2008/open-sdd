@@ -32,12 +32,12 @@ STATE_FILE=".specwork/_state/${SLUG}-state.json"
 SPEC_FILE=".specwork/_spec/${SLUG}-spec.md"
 hydrate_non_interactive_from_state "$SLUG"
 
-# /f-commit is artifact-driven and re-runnable. No step gate. Standalone
+# /sdd/commit is artifact-driven and re-runnable. No step gate. Standalone
 # (git-only / vibe-coding) mode is allowed when no pipeline state exists.
 
 # ---- check for changes -------------------------------------------------------
 # Detect / stage changes first so a no-op commit exits immediately.
-# The quality gate (check.sh) is NOT run here — it gates the push (/f-mr).
+# The quality gate (check.sh) is NOT run here — it gates the push (/sdd/mr).
 
 HAS_STAGED=false
 if ! git diff --cached --quiet 2>/dev/null; then
@@ -82,11 +82,11 @@ engine coverage-check "$SLUG" || die "Test-coverage gate failed. Add tests or wa
 
 # ---- high-risk auditor (advisory) -------------------------------------------
 # Only high-risk pipelines pay for a review, and only once per distinct diff.
-# The verdict never blocks the commit, and /f-auto does not pause for it.
+# The verdict never blocks the commit, and /sdd/auto does not pause for it.
 if [ -n "$SLUG" ] && ! engine audit-required "$SLUG" >/dev/null; then
   echo ""
   echo "⚠ High-risk pipeline: this diff has not been audited yet."
-  echo "  Run /f-code-review --auditor (report-only review of the branch diff),"
+  echo "  Run /sdd/code-review --auditor (report-only review of the branch diff),"
   echo "  then stamp its verdict so the same diff is never reviewed twice:"
   echo "    PYTHONPATH=\"$ENGINE_ROOT\" python3 -m engine.cli audit-record $SLUG \"<PASS|PASS WITH WARNINGS|FAIL>\""
   echo "  Advisory: surface a FAIL to the developer, but it does not block the commit."
@@ -173,7 +173,7 @@ PY
 
   if [ "$SHOULD_OPEN_MR" = "1" ]; then
     echo ""
-    echo "Auto-pilot handoff detected: running /f-mr automatically..."
+    echo "Auto-pilot handoff detected: running /sdd/mr automatically..."
     bash "$SCRIPT_DIR/mr.sh"
     python3 - "$STATE_FILE" <<'PY'
 import json, sys

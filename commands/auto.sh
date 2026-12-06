@@ -9,7 +9,7 @@ die() { echo "$*" >&2; exit 1; }
 
 # ---- parse args -------------------------------------------------------------
 
-# /f-auto <ticket-or-text> [--choose A|C|<branch-name>] [--input-file <path>]
+# /sdd/auto <ticket-or-text> [--choose A|C|<branch-name>] [--input-file <path>]
 # The --choose flag is for agent-driven flows where there is no TTY. It is
 # forwarded to start.sh to set the branch without an interactive prompt.
 # Without --choose, start.sh always prompts for a branch (requires a TTY).
@@ -55,12 +55,12 @@ echo ""
 echo "--- [1/5] f-start / pipeline detect ---"
 # start.sh's interactive A/B/C branch prompt only fires when no
 # --choose/--branch/--keep flag is passed AND stdin is a terminal, so it only
-# applies to a human running this script directly. An agent driving /f-auto must
+# applies to a human running this script directly. An agent driving /sdd/auto must
 # confirm the branch itself FIRST (see the /auto section in agent/PIPELINE.md)
 # and run start.sh with an explicit --choose/--branch/--keep; by the time it gets
 # here a pipeline exists and precheck skips start.
 if engine precheck >/dev/null 2>&1; then
-  echo "Existing pipeline detected — skipping /f-start and keeping current branch."
+  echo "Existing pipeline detected — skipping /sdd/start and keeping current branch."
 else
   if [ -n "${INPUT_FILE:-}" ]; then
     # shellcheck disable=SC2068
@@ -91,7 +91,7 @@ if [ -n "$SLUG" ]; then
     echo "$OQ_OUTPUT" | grep -A 20 "UNRESOLVED_OQS" || echo "$OQ_OUTPUT"
     echo ""
     echo "Resolve Open Questions in .specwork/_spec/${SLUG}-spec.md,"
-    echo "then re-run /f-auto or continue manually."
+    echo "then re-run /sdd/auto or continue manually."
     exit 1
   fi
 
@@ -136,7 +136,7 @@ if [ -n "$RISK_SIGNALS" ]; then
 $RISK_SIGNALS
 EOF
 fi
-echo "Implementation complete — next is /f-commit (which continues to /f-mr)."
+echo "Implementation complete — next is /sdd/commit (which continues to /sdd/mr)."
 echo ""
 
 # ---- done --------------------------------------------------------------------
@@ -150,5 +150,5 @@ echo "  Spec:    .specwork/_spec/${SLUG:-?}-spec.md"
 echo "  Plan:    .specwork/_plan/${SLUG:-?}-plan.md"
 echo "============================================"
 echo ""
-echo "Next: run /f-commit — it continues to /f-mr automatically."
-echo "Do NOT run /f-close until the MR is merged."
+echo "Next: run /sdd/commit — it continues to /sdd/mr automatically."
+echo "Do NOT run /sdd/close until the MR is merged."

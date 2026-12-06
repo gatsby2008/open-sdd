@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Self-contained smoke test for THIS repo (open-sdd).
 # Exercises the non-interactive cases: precheck (+--fresh), the `check` command,
-# spec/plan/implement idempotency, the reference-update fix, /f-spec draft/refine
+# spec/plan/implement idempotency, the reference-update fix, /sdd/spec draft/refine
 # modes, and the command wrappers' precondition gates. Runs each scenario in an
 # isolated scratch git repo. References nothing outside this repo.
 set -uo pipefail
@@ -79,10 +79,10 @@ printf '{"schema_version":1,"id":"demo","repositories":[],"patterns":[],"related
 printf '# source\n' > .specwork/_spec/demo-source.md
 printf '# demo\n\n## Open Questions\n' > .specwork/_spec/demo-spec.md
 out="$($TO bash "$REPO/commands/auto.sh" "demo ticket" 2>&1 </dev/null || true)"
-if printf '%s' "$out" | grep -qF "Existing pipeline detected — skipping /f-start"; then
-  ok "f-auto skips /f-start when pipeline already exists"
+if printf '%s' "$out" | grep -qF "Existing pipeline detected — skipping /sdd/start"; then
+  ok "f-auto skips /sdd/start when pipeline already exists"
 else
-  bad "f-auto should skip /f-start on active pipeline :: ${out:0:200}"
+  bad "f-auto should skip /sdd/start on active pipeline :: ${out:0:200}"
 fi
 
 echo "== risk-signals (f-auto test gate) =="
@@ -103,7 +103,7 @@ for w in plan implement handoff spec; do
   fi
 done
 out="$($TO bash "$REPO/commands/status.sh" 2>&1 </dev/null)"; rc=$?
-if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -qF "/f-start"; then
+if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -qF "/sdd/start"; then
   ok "status.sh graceful without pipeline"
 else
   bad "status.sh graceful path (rc=$rc) :: ${out:0:120}"
@@ -123,7 +123,7 @@ cat > .specwork/_plan/demo-plan.json <<'JSON'
 JSON
 unset SDD_NON_INTERACTIVE || true
 out="$(bash "$REPO/commands/implement.sh" 2>&1 </dev/null || true)"
-if printf '%s' "$out" | grep -qF "Non-interactive: re-running /f-plan automatically."; then
+if printf '%s' "$out" | grep -qF "Non-interactive: re-running /sdd/plan automatically."; then
   ok "implement.sh rehydrates non-interactive mode from state.json"
 else
   bad "implement.sh did not rehydrate non-interactive mode :: ${out:0:200}"
@@ -178,7 +178,7 @@ mkdir -p .specwork/_state .specwork/_spec .specwork/_progress
 printf '{"id":"demo","slug":"demo","ticket_type":"feature","current_step":"spec","input_type":"freetext","branch":"feature/demo","spec_write_timestamp":1}' > .specwork/_state/demo-state.json
 printf '{}' > .specwork/_state/demo-rules.json
 printf '{}' > .specwork/_state/demo-implementation-cache.json
-# Deliberately omit source.md. /f-start always writes it, so its absence means start did not run cleanly.
+# Deliberately omit source.md. /sdd/start always writes it, so its absence means start did not run cleanly.
 out="$($TO bash "$REPO/commands/spec.sh" 2>&1 </dev/null)"; rc=$?
 if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -qF "Missing required artifacts"; then
   ok "spec.sh aborts when source.md missing"
@@ -325,8 +325,8 @@ else
 fi
 
 echo "== pause/resume: .specwork/ must NOT come back staged (resume staging bug) =="
-# /f-pause force-adds gitignored .specwork/ into the stash; a plain `git stash
-# pop` restores those new files to the index (staged). /f-resume must unstage
+# /sdd/pause force-adds gitignored .specwork/ into the stash; a plain `git stash
+# pop` restores those new files to the index (staged). /sdd/resume must unstage
 # .specwork/ so transient pipeline state never gets committed.
 d=$(new_repo pause-resume); cd "$d"
 printf '.specwork/\n' > .gitignore
@@ -383,8 +383,8 @@ else
 fi
 
 # Bump spec_write_timestamp → plan.sh should regenerate (not no-op).
-# In real use this happens via /f-spec; here we bump directly through the engine
-# to simulate that without exercising the LLM-driven /f-spec flow.
+# In real use this happens via /sdd/spec; here we bump directly through the engine
+# to simulate that without exercising the LLM-driven /sdd/spec flow.
 sleep 1
 python3 -m engine.cli bump-spec-ts demo >/dev/null
 out="$($TO bash "$REPO/commands/plan.sh" 2>&1 </dev/null)"; rc=$?
@@ -435,7 +435,7 @@ else
 fi
 
 echo "== start.sh --keep derives slug from current branch (not from input) =="
-# Bug reproduction: user is already on feature/MYYES-15518 and runs /f-start
+# Bug reproduction: user is already on feature/MYYES-15518 and runs /sdd/start
 # with a long free-text description. SLUG must come from the branch
 # (myyes-15518), NOT from slugifying the long input — otherwise we get
 # .specwork/_spec/ensure-src-main-java-...-rest-response-spec.md.
@@ -664,7 +664,7 @@ printf '%s' "$out" | grep -qF "FILE: adr-registry" && bad "doc-ask type:spec lea
 out="$(OPEN_SDD_DOC_HOME="$SCRATCH_ROOT/empty-reg" bash "$REPO/commands/doc-ask.sh" "x" 2>&1 </dev/null)"
 printf '%s' "$out" | grep -qF "No documents found" && ok "doc-ask graceful on empty registry" || bad "doc-ask empty-registry path"
 out="$(bash "$REPO/commands/doc-ask.sh" 2>&1 </dev/null)"
-printf '%s' "$out" | grep -qF "Usage: /doc-ask" && ok "doc-ask prints usage without a question" || bad "doc-ask usage"
+printf '%s' "$out" | grep -qF "Usage: /sdd/doc-ask" && ok "doc-ask prints usage without a question" || bad "doc-ask usage"
 
 echo "== doc-ingest: compile raw/ into the wiki layer =="
 out="$(OPEN_SDD_DOC_HOME="$SCRATCH_ROOT/empty-reg" bash "$REPO/commands/doc-ingest.sh" list 2>&1 </dev/null)"

@@ -1,4 +1,4 @@
-"""engine/registry.py — selective retrieval behind /doc-ask."""
+"""engine/registry.py — selective retrieval behind /sdd/doc-ask."""
 import os
 import subprocess
 import tempfile
@@ -256,7 +256,7 @@ class TestRender(RegistryCase):
                 mock.patch.dict(os.environ, {"OPEN_SDD_DOC_HOME": empty}):
             out = ask(["anything"])
         self.assertIn("No documents found", out)
-        self.assertIn("/doc-catalog", out)
+        self.assertIn("/sdd/doc-catalog", out)
 
 
 class TestWiki(RegistryCase):

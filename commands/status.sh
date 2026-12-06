@@ -105,8 +105,8 @@ else
 fi
 
 # Stale leftovers: pipelines from OTHER branches whose work already landed.
-# .specwork/ is gitignored, so a merged feature whose /f-close was never run
-# keeps sitting here and later blocks /f-start. Surface it while orienting
+# .specwork/ is gitignored, so a merged feature whose /sdd/close was never run
+# keeps sitting here and later blocks /sdd/start. Surface it while orienting
 # rather than letting it be discovered as a refusal. Printed only when there is
 # something to report, and never as a blocker — Next: is unaffected.
 STALE=$(PYTHONPATH="$(cd "$SCRIPT_DIR/.." && pwd)" python3 - <<'PY' 2>/dev/null || true
@@ -125,7 +125,7 @@ if closable:
         why = ("merged into %s" % p["base_branch"]) if p["merge_status"] == "merged" \
               else "branch no longer exists locally"
         print("        • %s (%s) — %s" % (p["slug"], p["branch"] or "?", why))
-    print("        Clear %s from its own branch, or from its base, with /f-close."
+    print("        Clear %s from its own branch, or from its base, with /sdd/close."
           % ("it" if n == 1 else "each"))
 PY
 )
@@ -162,17 +162,17 @@ fi
 # Decision tree based on which artifacts exist + git state. No current_step:
 # the pipeline derives "what's next" from the file graph, not a state machine.
 #
-#   .specwork/ missing           → /f-start
-#   no spec.md                   → /f-spec  (drafting)
+#   .specwork/ missing           → /sdd/start
+#   no spec.md                   → /sdd/spec  (drafting)
 #   spec.md has open OQs         → resolve_oqs
-#   no plan.md AND ticket needs plan (high-risk/standard) → /f-plan
-#   no plan.md AND ticket can skip plan                   → /f-implement
-#   plan.md stale (spec ts > plan mtime)                  → /f-plan (refresh)
+#   no plan.md AND ticket needs plan (high-risk/standard) → /sdd/plan
+#   no plan.md AND ticket can skip plan                   → /sdd/implement
+#   plan.md stale (spec ts > plan mtime)                  → /sdd/plan (refresh)
 #   plan.md has open OQs                                  → resolve_oqs
-#   working tree dirty (staged or unstaged)               → /f-commit
-#   working tree clean + commits ahead of base (no MR)    → /f-mr
-#   working tree clean + commits ahead of base (MR exists)→ /f-mr-address
-#   otherwise                                             → /f-implement
+#   working tree dirty (staged or unstaged)               → /sdd/commit
+#   working tree clean + commits ahead of base (no MR)    → /sdd/mr
+#   working tree clean + commits ahead of base (MR exists)→ /sdd/mr-address
+#   otherwise                                             → /sdd/implement
 
 NEXT=""
 
@@ -191,31 +191,31 @@ if [ -f "${MR_JSON_FILE:-}" ]; then
 fi
 
 if [ ! -f "$STATE_FILE" ]; then
-  NEXT="/f-start"
+  NEXT="/sdd/start"
 elif [ -f "${MR_JSON_FILE:-}" ]; then
   # Priority 1: MR already created — address it before anything else
-  NEXT="/f-mr-address"
+  NEXT="/sdd/mr-address"
 elif [ ! -f "$SPEC_FILE" ]; then
-  NEXT="/f-spec"
+  NEXT="/sdd/spec"
 elif [ "${spec_open:-0}" -gt 0 ] || [ "${plan_open:-0}" -gt 0 ]; then
   NEXT="resolve_oqs"
 elif [ ! -f "$PLAN_FILE" ]; then
   if [ "$TICKET_TYPE" = "high-risk" ] || [ "$TICKET_TYPE" = "standard" ]; then
-    NEXT="/f-plan"
+    NEXT="/sdd/plan"
   else
-    NEXT="/f-implement"
+    NEXT="/sdd/implement"
   fi
 elif [ "$PLAN_STALE" = "true" ]; then
-  NEXT="/f-plan (refresh — spec is newer)"
+  NEXT="/sdd/plan (refresh — spec is newer)"
 elif [ "$GIT_TREE" -gt 0 ]; then
-  NEXT="/f-commit"
+  NEXT="/sdd/commit"
 else
   BASE_BRANCH=$(python3 -c "import json; print(json.load(open('$STATE_FILE')).get('base_branch','development'))" 2>/dev/null || echo "development")
   COMMITS_AHEAD=$(git log --oneline "${BRANCH}" ^"origin/${BASE_BRANCH}" 2>/dev/null | wc -l | tr -d ' ' || echo "0")
   if [ "$COMMITS_AHEAD" -gt 0 ]; then
-    NEXT="/f-mr"
+    NEXT="/sdd/mr"
   else
-    NEXT="/f-implement"
+    NEXT="/sdd/implement"
   fi
 fi
 
@@ -232,18 +232,18 @@ case "$NEXT" in
       echo "Next:   Resolve Open Questions first"
     fi
     ;;
-  /f-plan)
+  /sdd/plan)
     echo "Next:   $NEXT (recommended, can skip)"
-    echo "        /f-implement"
+    echo "        /sdd/implement"
     ;;
-  /f-implement|/f-test-design|/f-test-impl|/f-commit|/f-start|/f-spec)
+  /sdd/implement|/sdd/test-design|/sdd/test-impl|/sdd/commit|/sdd/start|/sdd/spec)
     echo "Next:   $NEXT"
     ;;
-  /f-mr-address)
+  /sdd/mr-address)
     echo "Next:   $NEXT"
     [ -n "$MR_URL" ] && echo "MR:     $MR_URL"
     ;;
-  /f-mr)
+  /sdd/mr)
     echo "Next:   $NEXT"
     ;;
   *)

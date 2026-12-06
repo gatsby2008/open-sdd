@@ -1,7 +1,7 @@
 """Single source of truth for deriving a pipeline slug from a branch name.
 
 The slug names every ``.specwork/`` file (``<slug>-state.json``, ``<slug>-spec.md``…),
-so every caller must derive it the same way: ``/f-start`` and ``/f-resync`` when
+so every caller must derive it the same way: ``/sdd/start`` and ``/sdd/resync`` when
 they create or rename the files, and ``resolve_slug`` (Python and ``lib/gates.sh``)
 when no state file records the branch yet. Before this module each one carried
 its own regex and they disagreed on prefixes (``chore/foo`` → ``chore-foo`` in

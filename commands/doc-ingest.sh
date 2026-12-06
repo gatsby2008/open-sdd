@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# /doc-ingest — compile the append-only raw/ registries into the compiled wiki/
+# /sdd/doc-ingest — compile the append-only raw/ registries into the compiled wiki/
 # knowledge layer (raw -> wiki, the two-layer Karpathy model).
 #
 # The doc-* commands write raw/; this is the missing producer that weaves it
-# into the [[backlinked]] wiki that /doc-ask navigates. Only applies where the
+# into the [[backlinked]] wiki that /sdd/doc-ask navigates. Only applies where the
 # registry root is the raw/ half of a two-layer vault (a wiki/ sibling).
 #
 # Modes:
@@ -35,12 +35,12 @@ done
 if [ ! -d "$WIKI" ]; then
   echo "No wiki layer found next to $RAW."
   echo ""
-  echo "/doc-ingest compiles raw/ into a wiki/ knowledge layer — it needs a"
+  echo "/sdd/doc-ingest compiles raw/ into a wiki/ knowledge layer — it needs a"
   echo "two-layer vault (a wiki/ sibling of raw/, per the Karpathy model)."
   echo "Nothing to do here."
   echo ""
   echo "To adopt one, create $WIKI with wiki.md, log.md, entities/, concepts/"
-  echo "and sources/, then re-run /doc-ingest. /doc-ask keeps working on raw/ alone."
+  echo "and sources/, then re-run /sdd/doc-ingest. /sdd/doc-ask keeps working on raw/ alone."
   exit 0
 fi
 
@@ -63,7 +63,7 @@ fi
 if [ -z "$TARGET" ] && printf '%s' "$status" | grep -qF "the wiki already covers every raw doc"; then
   echo ""
   echo "Nothing to compile: raw/ is fully ingested. Pass a path under $RAW,"
-  echo "run '/doc-ingest session', or query the wiki with /doc-ask."
+  echo "run '/sdd/doc-ingest session', or query the wiki with /sdd/doc-ask."
   exit 0
 fi
 
@@ -104,7 +104,7 @@ echo ""
 echo "4. Append one entry to $WIKI/log.md in the schema's format:"
 echo "     ## [$(date '+%Y-%m-%d')] compile | <title>"
 echo "   (use 'ingest' instead of 'compile' for session mode), listing the pages"
-echo "   created vs. updated. /doc-ask uses the newest date there as its watermark."
+echo "   created vs. updated. /sdd/doc-ask uses the newest date there as its watermark."
 echo ""
 echo "5. Verify 0 broken links — every [[wikilink]] must resolve to an existing"
 echo "   page (create the missing target or fix the name). Do not finish with"
@@ -124,5 +124,5 @@ echo "    material."
 echo "  - Keep subtypes within the schema's controlled vocabulary so [[links]]"
 echo "    resolve."
 echo ""
-echo "Then re-run /doc-ask — it reads the wiki's [[backlinks]] and its"
+echo "Then re-run /sdd/doc-ask — it reads the wiki's [[backlinks]] and its"
 echo "\"wiki is behind\" warning clears once the log has a newer entry."

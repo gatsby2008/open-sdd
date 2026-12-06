@@ -1,6 +1,6 @@
 """Triage: classify a spec into a tier and write ``path.json``.
 
-The single implementation. ``commands/triage.sh`` (run by ``/f-spec`` after the
+The single implementation. ``commands/triage.sh`` (run by ``/sdd/spec`` after the
 first draft) and ``python3 -m engine.cli triage`` both call :func:`run`. Before
 this module each carried its own copy and they had drifted (``focused`` was
 ``LOW`` in one and ``MEDIUM`` in the other; only one wrote ``skip``).
@@ -131,7 +131,7 @@ def run(slug: str, forced_tier: str = "", forced_reason: str = "") -> int:
         malformed = present and not previous_override
         if malformed:
             print(f"⚠ Ignoring malformed ## {tiers.TRIAGE_HEADING} section in {spec_path}; re-run "
-                  '/f-spec --tier <tier> "<reason>" or /f-spec --tier auto', file=sys.stderr)
+                  '/sdd/spec --tier <tier> "<reason>" or /sdd/spec --tier auto', file=sys.stderr)
         elif not present:
             previous_override = tiers.read_override(out)
 

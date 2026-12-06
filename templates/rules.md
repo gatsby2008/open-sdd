@@ -59,5 +59,5 @@ Do not create for:
 
 ## Quality Gates
 
-- `bash commands/check.sh` must pass before pushing (`/f-mr`). It is not required before committing — `/f-commit` does not run it.
+- `bash commands/check.sh` must pass before pushing (`/sdd/mr`). It is not required before committing — `/sdd/commit` does not run it.
 - Failed quality checks block progression — do not push on failure.

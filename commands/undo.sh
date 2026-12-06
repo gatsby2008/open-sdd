@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# /f-undo — discard uncommitted code changes, reversibly, without touching .specwork/.
+# /sdd/undo — discard uncommitted code changes, reversibly, without touching .specwork/.
 #
 # Works in a pipeline (preserves .specwork/ so you can re-spec) and standalone
 # for vibe coding (just cleans the working tree). `.specwork/` is gitignored, so
@@ -54,17 +54,17 @@ next_steps() {
     cat <<EOF
 
 Pipeline preserved. Next:
-  /f-spec <correction>   # refine the spec (resolve/append Open Questions)
-  /f-plan                # re-run: the spec is now newer than the plan (stale gate)
-  /f-implement
+  /sdd/spec <correction>   # refine the spec (resolve/append Open Questions)
+  /sdd/plan                # re-run: the spec is now newer than the plan (stale gate)
+  /sdd/implement
 
-Undid by mistake? /f-undo --restore
+Undid by mistake? /sdd/undo --restore
 EOF
   else
     cat <<EOF
 
-Working tree clean. Keep coding, then /f-commit when ready.
-Undid by mistake? /f-undo --restore
+Working tree clean. Keep coding, then /sdd/commit when ready.
+Undid by mistake? /sdd/undo --restore
 EOF
   fi
 }
@@ -104,7 +104,7 @@ case "$MODE" in
       print_affected
       echo ""
       echo "Irreversible — .specwork/ is preserved, code is not. To confirm:"
-      echo "  /f-undo --hard --force"
+      echo "  /sdd/undo --hard --force"
       exit 2
     fi
     git restore .

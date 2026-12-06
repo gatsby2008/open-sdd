@@ -464,7 +464,7 @@ class TestOutcomeCheck(RepoCase):
 
 class TestMissingStateAfterRed(RepoCase):
     """A red run leaves a marker in the pipeline's state.json; losing the loop's
-    state afterwards must not read as "no loop" and let /f-mr push."""
+    state afterwards must not read as "no loop" and let /sdd/mr push."""
 
     STATE = ".specwork/_state/x-state.json"
 

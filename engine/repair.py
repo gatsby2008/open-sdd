@@ -1,6 +1,6 @@
-"""Repair loop for a red ``commands/check.sh`` in ``/f-mr``: state, attempt cap and metric guard.
+"""Repair loop for a red ``commands/check.sh`` in ``/sdd/mr``: state, attempt cap and metric guard.
 
-When ``check.sh`` fails before a push, ``/f-mr`` may repair the code: fix,
+When ``check.sh`` fails before a push, ``/sdd/mr`` may repair the code: fix,
 re-check, at most ``MAX_ATTEMPTS``. ``check.sh`` is the loop's metric, and a loop
 is only as good as a metric it cannot edit — "fixing" a red build by deleting an
 assertion, skipping a test or deselecting it in a config raises the number
@@ -43,7 +43,7 @@ missing. Projects whose check.sh writes no reports get the diff guard only.
 A red run also leaves a ``repair_pending`` marker in the pipeline's
 ``.specwork/_state/<slug>-state.json``, a second place the loop's state does not
 live. Deleting or corrupting the state file would otherwise read as "no loop":
-``green`` would return 0 without running the guard and ``/f-mr`` would push. With
+``green`` would return 0 without running the guard and ``/sdd/mr`` would push. With
 the marker, ``green`` refuses and reports the missing state. Only ``green``
 closing the loop or ``repair-reset`` clears it. Without a pipeline for the
 branch, behavior is unchanged.
@@ -526,7 +526,7 @@ def green():
                   "deleted or corrupted outside engine/repair.py.".format(
                       pending.get("at", "?"), str(pending.get("base", "?"))[:8]))
             print("  The guard cannot vouch for this green. Nothing was pushed. Review the changes since")
-            print("  that base by hand, then `python3 -m engine.cli repair-reset` and re-run /f-mr.")
+            print("  that base by hand, then `python3 -m engine.cli repair-reset` and re-run /sdd/mr.")
             return 1
         return 0
     preexisting = state.get("untracked_at_open", [])
@@ -552,8 +552,8 @@ def green():
             state.get("attempts", 0)))
         for path in pending:
             print("  - " + path)
-        print("  Stage them (new files included — /f-commit only stages tracked files) and")
-        print("  commit with /f-commit, then re-run /f-mr:")
+        print("  Stage them (new files included — /sdd/commit only stages tracked files) and")
+        print("  commit with /sdd/commit, then re-run /sdd/mr:")
         print("    git add -- " + " ".join(shlex.quote(p) for p in pending))
         print("  This exact content will not be re-checked.")
         return 4

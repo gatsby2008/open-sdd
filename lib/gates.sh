@@ -37,7 +37,7 @@ for f in sorted(glob.glob('.specwork/_state/*-state.json')):
   fi
 
   # Fallback: derive slug from branch name (engine/slug.py — the same derivation
-  # /f-start and /f-resync use when they create the files).
+  # /sdd/start and /sdd/resync use when they create the files).
   PYTHONPATH="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)" python3 -m engine.cli slug "$branch" | tr -d '\n'
 }
 

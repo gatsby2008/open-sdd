@@ -80,7 +80,7 @@ run_retry_cmd_with_escalation() {
 # ---- step 0: pipeline precondition gate -------------------------------------
 
 engine precheck >/dev/null 2>&1 \
-  || die "No active pipeline (.specwork/ missing or uninitialized). Run /f-start first."
+  || die "No active pipeline (.specwork/ missing or uninitialized). Run /sdd/start first."
 
 # ---- load context -----------------------------------------------------------
 
@@ -115,18 +115,18 @@ if [ "${1:-}" = "--retry-cmd" ]; then
   exit 0
 fi
 
-# /f-implement is re-runnable. Artifact gates below (implement-check: spec
+# /sdd/implement is re-runnable. Artifact gates below (implement-check: spec
 # exists, no unresolved OQs, plan present on high-risk, plan not stale) are the
 # only preconditions.
-# Calling /f-implement again after /f-commit (to add more steps) or after
-# /f-spec refresh (bumps spec_write_ts → triggers staleness gate) is fine.
+# Calling /sdd/implement again after /sdd/commit (to add more steps) or after
+# /sdd/spec refresh (bumps spec_write_ts → triggers staleness gate) is fine.
 
 # ---- pre-flight gates via engine -------------------------------------------
 
 GATES_RESULT=$(engine implement-check "$SLUG" 2>&1) || {
   case "$GATES_RESULT" in
     *MISSING*)
-      die "Missing artifacts. Run /f-start then /f-plan."
+      die "Missing artifacts. Run /sdd/start then /sdd/plan."
       ;;
     *UNRESOLVED_OQS*)
       echo ""
@@ -137,19 +137,19 @@ GATES_RESULT=$(engine implement-check "$SLUG" 2>&1) || {
       ;;
     *PLAN_REQUIRED*)
       die "Cannot implement — this pipeline is high-risk and has no plan.
-Run /f-plan first. If triage misjudged the tier (e.g. a keyword in a negated
-sentence), force it with: /f-spec --tier <trivial|focused|standard> \"<reason>\""
+Run /sdd/plan first. If triage misjudged the tier (e.g. a keyword in a negated
+sentence), force it with: /sdd/spec --tier <trivial|focused|standard> \"<reason>\""
       ;;
     *PLAN_STALE*)
       echo ""
       echo "Plan is stale — spec was modified after plan was created."
       if [ "${SDD_NON_INTERACTIVE:-0}" = "1" ]; then
-        echo "Non-interactive: re-running /f-plan automatically."
+        echo "Non-interactive: re-running /sdd/plan automatically."
         exec "$SCRIPT_DIR/plan.sh"
       fi
-      echo "Run /f-plan to regenerate."
+      echo "Run /sdd/plan to regenerate."
       echo ""
-      echo "  y) Re-run /f-plan now"
+      echo "  y) Re-run /sdd/plan now"
       echo "  n) Proceed with stale plan (not recommended)"
       echo "  q) Quit"
       read -r choice
@@ -191,7 +191,7 @@ NO_PLAN_MODE=false
 if [ ${#TARGETS[@]} -eq 0 ]; then
   # No plan present (or plan exists but has no targets). Switch to no-plan
   # workflow: the LLM does inline discovery from the spec instead of following
-  # a target table. Common path for small/obvious changes that skipped /f-plan.
+  # a target table. Common path for small/obvious changes that skipped /sdd/plan.
   NO_PLAN_MODE=true
   echo "No plan present — entering no-plan workflow (inline discovery from spec)."
 else
@@ -216,10 +216,10 @@ if [ "${1:-}" = "--done" ]; then
   if [ "$STATUS" = "ALL_DONE" ]; then
     echo ""
     echo "All targets implemented!"
-    echo "Next: /f-test-impl (or skip to /f-commit)"
+    echo "Next: /sdd/test-impl (or skip to /sdd/commit)"
   else
     echo "$REMAINING target(s) remaining."
-    echo "Continue with: /f-implement"
+    echo "Continue with: /sdd/implement"
   fi
   exit 0
 fi
@@ -305,7 +305,7 @@ if [ "$NO_PLAN_MODE" = "true" ]; then
   echo "   Tag each test with the Behavior id(s) it verifies, qualified by the slug"
   echo "   (// spec: $SLUG#B2, # spec: $SLUG#B1, B3 — the slug carries to the ids"
   echo "   after it — or a display name \"spec: $SLUG#B2 - ...\"). A bare spec: B2"
-  echo "   does not count: every spec has a B2. /f-commit reports any Behavior"
+  echo "   does not count: every spec has a B2. /sdd/commit reports any Behavior"
   echo "   without a tagged test. Skip when the spec has no ids."
   echo "5. When the spec's acceptance criteria are met, commit with:"
   echo "     ./commands/commit.sh"
@@ -331,7 +331,7 @@ else
   echo "1. Read each target file above."
   echo "2. For each file, implement the change described. Tag every test you"
   echo "   write with the Behavior id(s) it verifies, qualified by the slug"
-  echo "   (// spec: $SLUG#B2); /f-commit reports any Behavior without a tagged test."
+  echo "   (// spec: $SLUG#B2); /sdd/commit reports any Behavior without a tagged test."
   echo "3. After implementing each file, run:"
   echo "     ./commands/implement.sh --done N"
   echo "4. When all files are done, commit with:"

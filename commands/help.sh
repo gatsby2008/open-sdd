@@ -25,47 +25,47 @@ SETUP (once per project)
 
 FEATURE PIPELINE
 
-  /f-start <ticket-or-text>
+  /sdd/start <ticket-or-text>
     Initialize the pipeline, create/select the working branch,
     and write .specwork metadata plus source.md. Does NOT create
-    spec.md — that is /f-spec's job.
+    spec.md — that is /sdd/spec's job.
 
-  /f-spec [files | jira <ticket> | free text]
+  /sdd/spec [files | jira <ticket> | free text]
     Draft the spec (first call) or refine it (subsequent calls).
     Idempotent; bumps spec_write_timestamp on every write.
 
-  /f-plan
+  /sdd/plan
     Discover target files and write an implementation plan (optional).
 
-  /f-implement
+  /sdd/implement
     Implement the next piece with inline tests.
 
-  /f-commit
+  /sdd/commit
     Stage changes, propose a semantic commit message, confirm.
 
-  /f-test-design
+  /sdd/test-design
     [optional] Design test cases for the current changes.
 
-  /f-test-impl
+  /sdd/test-impl
     [optional] Implement test files from the design.
 
-  /f-code-review
+  /sdd/code-review
     [optional] Stack-aware code quality and security review.
 
-  /f-mr-review <branch | mr-url | mr-iid>
+  /sdd/mr-review <branch | mr-url | mr-iid>
     [optional] Stack-aware peer review of someone else's branch or MR.
     Read-only — resolves a remote diff and never touches your working tree.
 
-  /f-mr
+  /sdd/mr
     Generate MR description, push, create/update MR.
 
-  /f-mr-address
-    Work through MR review comments (after /f-mr receives feedback).
+  /sdd/mr-address
+    Work through MR review comments (after /sdd/mr receives feedback).
 
-  /f-close
+  /sdd/close
     Delete .specwork/ after merge.
 
-  /f-handoff
+  /sdd/handoff
     [optional] Package spec + rules + context into an execution pack
     for another agent/model.
 
@@ -73,13 +73,13 @@ FEATURE PIPELINE
 
 UTILITIES
 
-  /f-status     Full pipeline status.
-  /f-help       This. Shows contextual next step or overview.
-  /f-auto       Run the pipeline non-interactively through to the open MR.
-  /f-pause      Stash all work (including .specwork/) to switch context.
-  /f-resume     List paused branches and restore one.
-  /f-undo       Discard uncommitted changes, reversibly (--restore to recover, --hard --force to discard).
-  /f-resync     Resync artifacts with current branch (use --rename-branch to rename + sync).
+  /sdd/status     Full pipeline status.
+  /sdd/help       This. Shows contextual next step or overview.
+  /sdd/auto       Run the pipeline non-interactively through to the open MR.
+  /sdd/pause      Stash all work (including .specwork/) to switch context.
+  /sdd/resume     List paused branches and restore one.
+  /sdd/undo       Discard uncommitted changes, reversibly (--restore to recover, --hard --force to discard).
+  /sdd/resync     Resync artifacts with current branch (use --rename-branch to rename + sync).
 
 ─────────────────────────────────────────────────────────────────
 
@@ -234,15 +234,15 @@ fmt_bold "Pipeline: ${BRANCH}  [${STATE_LABEL}]"
 echo "──────────────────────────────────────"
 
 pipeline_steps=(
-  "/f-start:state + spec written"
-  "/f-plan (optional)"
-  "/f-implement:implement and test inline"
-  "/f-test-design (optional)"
-  "/f-test-impl (optional)"
-  "/f-code-review (optional)"
-  "/f-mr"
-  "/f-mr-address"
-  "/f-close"
+  "/sdd/start:state + spec written"
+  "/sdd/plan (optional)"
+  "/sdd/implement:implement and test inline"
+  "/sdd/test-design (optional)"
+  "/sdd/test-impl (optional)"
+  "/sdd/code-review (optional)"
+  "/sdd/mr"
+  "/sdd/mr-address"
+  "/sdd/close"
 )
 
 for step in "${pipeline_steps[@]}"; do
@@ -250,7 +250,7 @@ for step in "${pipeline_steps[@]}"; do
   label="${step#*:}"
 
   case "$name" in
-    "/f-start")
+    "/sdd/start")
       if $STATE_EXISTS && $SPEC_EXISTS; then
         echo "✓  $name         $label"
       elif $STATE_EXISTS; then
@@ -259,7 +259,7 @@ for step in "${pipeline_steps[@]}"; do
         echo "○  $name"
       fi
       ;;
-    "/f-plan"*)
+    "/sdd/plan"*)
       if [ -f "$PLAN_FILE" ]; then
         echo "✓  $name"
       elif [ "$STATE_LABEL" = "blocked" ] || [ "$STATE_LABEL" = "setup" ]; then
@@ -270,7 +270,7 @@ for step in "${pipeline_steps[@]}"; do
         echo "→  $name        (recommended)"
       fi
       ;;
-    "/f-implement"*)
+    "/sdd/implement"*)
       if [ "$STATE_LABEL" = "blocked" ]; then
         echo "✗  $name  blocked — ${STATE_REASON}"
       elif $TREE_DIRTY; then
@@ -281,16 +281,16 @@ for step in "${pipeline_steps[@]}"; do
         echo "○  $name"
       fi
       ;;
-    "/f-test-design"*)
+    "/sdd/test-design"*)
       echo "○  $name"
       ;;
-    "/f-test-impl"*)
+    "/sdd/test-impl"*)
       echo "○  $name"
       ;;
-    "/f-code-review"*)
+    "/sdd/code-review"*)
       echo "○  $name"
       ;;
-    "/f-mr")
+    "/sdd/mr")
       if $MR_OPENED; then
         echo "✓  $name               MR open"
       elif $COMMITS_AHEAD; then
@@ -299,14 +299,14 @@ for step in "${pipeline_steps[@]}"; do
         echo "○  $name"
       fi
       ;;
-    "/f-mr-address")
+    "/sdd/mr-address")
       if $MR_OPENED; then
         echo "→  $name"
       else
         echo "○  $name"
       fi
       ;;
-    "/f-close")
+    "/sdd/close")
       echo "○  $name"
       ;;
   esac
@@ -320,7 +320,7 @@ echo "Next step:"
 echo ""
 
 if [ "$STATE_LABEL" = "setup" ]; then
-  echo "  /f-start <ticket-or-text>"
+  echo "  /sdd/start <ticket-or-text>"
   echo ""
   echo "  Initialize the pipeline. No SDD state exists yet."
 elif [ "$STATE_LABEL" = "blocked" ] && ! $BRANCH_MATCHES; then
@@ -337,11 +337,11 @@ PYEOF
   echo ""
   echo "  The active .specwork state belongs to a different branch."
 elif $MR_OPENED; then
-  echo "  /f-mr-address"
+  echo "  /sdd/mr-address"
   echo ""
-  echo "  MR is open. Address review comments, then /f-close after it merges."
+  echo "  MR is open. Address review comments, then /sdd/close after it merges."
 elif [ "$STATE_LABEL" = "blocked" ] && ! $SPEC_EXISTS; then
-  echo "  /f-spec"
+  echo "  /sdd/spec"
   echo ""
   echo "  Pipeline is initialized but no spec exists. Draft the spec next."
 elif [ "$STATE_LABEL" = "blocked" ] && [ "$SPEC_OQS_OPEN" -gt 0 ]; then
@@ -350,28 +350,28 @@ elif [ "$STATE_LABEL" = "blocked" ] && [ "$SPEC_OQS_OPEN" -gt 0 ]; then
   SPEC_PATH="\`${ABS_SPEC}:${OQ_LINE}\`"
   echo "  Resolve Open Questions in ${SPEC_PATH}"
   echo ""
-  echo "  Then run /f-plan or /f-implement"
+  echo "  Then run /sdd/plan or /sdd/implement"
 elif [ "$STATE_LABEL" = "blocked" ] && [ "$PLAN_OQS_OPEN" -gt 0 ]; then
   ABS_PLAN="$(cd "$(dirname "$PLAN_FILE")" && pwd)/$(basename "$PLAN_FILE")"
   OQ_LINE=$(grep -n "^## Open Questions" "$PLAN_FILE" | head -1 | cut -d: -f1 || echo "")
   PLAN_PATH="\`${ABS_PLAN}:${OQ_LINE}\`"
   echo "  Resolve Open Questions in ${PLAN_PATH}"
   echo ""
-  echo "  Then run /f-plan"
+  echo "  Then run /sdd/plan"
 elif $TREE_DIRTY; then
-  echo "  /f-implement"
+  echo "  /sdd/implement"
   echo ""
   echo "  Working tree has uncommitted changes. Continue implementing."
 elif $COMMITS_AHEAD; then
-  echo "  /f-mr"
+  echo "  /sdd/mr"
   echo ""
   echo "  Branch is clean and has commits ahead of base. Open the MR."
 elif [ -f "$PLAN_FILE" ]; then
-  echo "  /f-implement"
+  echo "  /sdd/implement"
   echo ""
   echo "  Plan is ready. Start implementing."
 else
-  echo "  /f-plan (or /f-implement for simple changes)"
+  echo "  /sdd/plan (or /sdd/implement for simple changes)"
   echo ""
   echo "  Pipeline initialized. Discover target files or start implementing directly."
 fi

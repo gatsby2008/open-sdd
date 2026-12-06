@@ -1,16 +1,16 @@
 """High-risk auditor receipt for the SDD pipeline.
 
-Reviews cost tokens, so ``/f-commit`` asks for ``/f-code-review --auditor``
+Reviews cost tokens, so ``/sdd/commit`` asks for ``/sdd/code-review --auditor``
 **only** when triage classified the pipeline as ``high-risk``, and only once per
 distinct diff. After a review, the verdict is stamped together with a
-fingerprint of the diff it covered (the "receipt"); re-running ``/f-commit`` on
+fingerprint of the diff it covered (the "receipt"); re-running ``/sdd/commit`` on
 the same content finds a matching receipt and skips the review. The verdict is
 advisory — nothing here blocks a commit.
 
 The fingerprint is the SHA-256 of ``git diff --cached <merge-base>``: the
 branch's committed work plus what is staged. It is the same before and after
 the commit of that staged content, so a receipt recorded right after
-``/f-commit`` still matches.
+``/sdd/commit`` still matches.
 
 Split of responsibility:
   - ``commands/commit.sh`` asks ``audit-required`` (cheap); the agent records

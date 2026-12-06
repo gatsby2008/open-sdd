@@ -12,7 +12,7 @@ In each consumer project where you want to use the pipeline:
 1. Install open-sdd globally (see [Install](../README.md#install) in the README).
 2. *(Recommended)* Run `/init` inside the project so opencode creates a project-level `AGENTS.md` with build commands, architecture, and conventions.
 
-The first `/f-start` auto-bootstraps `.opensdd/service-rules.md` in the project.
+The first `/sdd/start` auto-bootstraps `.opensdd/service-rules.md` in the project.
 
 > **How instructions are loaded.** opencode loads **two separate sources** without conflict:
 > - **Global instructions** (`~/.config/opencode/instructions/sdd-pipeline.md`) — installed by `install.sh` with the SDD pipeline rules and command mappings. Referenced from `opencode.json` via the `instructions` field.
@@ -34,28 +34,28 @@ export JIRA_USER="your.email@company.com"
 export JIRA_TOKEN="your-atlassian-api-token"
 ```
 
-Without Jira credentials, `/f-start` falls back to free-text input.
+Without Jira credentials, `/sdd/start` falls back to free-text input.
 
 ### `.specwork/` is gitignored
 
 `.specwork/` is **transient runtime state** — spec drafts, plan, cache, escalation
 log — and must never be committed. The permanent artifacts are the commits, the
-published spec (`docs/specs/<slug>-spec.md`, if `/f-mr` publishes it), and any
+published spec (`docs/specs/<slug>-spec.md`, if `/sdd/mr` publishes it), and any
 ADRs.
 
-`/f-start` enforces this automatically: on first run in a project it appends
+`/sdd/start` enforces this automatically: on first run in a project it appends
 `.specwork/` to `.gitignore` (or creates `.gitignore` if missing). If files were
 already tracked from a prior setup, it warns with the exact `git rm --cached`
 command to untrack them.
 
-`.opensdd/` (personal pipeline config — `service-rules.md`) is gitignored too: `/f-start`
+`.opensdd/` (personal pipeline config — `service-rules.md`) is gitignored too: `/sdd/start`
 appends it to `.gitignore` and syncs it from the team's committed `.claude/rules/*.md`,
-and `/f-close` deletes it. Shared rules belong in `.claude/rules/`.
+and `/sdd/close` deletes it. Shared rules belong in `.claude/rules/`.
 
 ### Validation script (`commands/check.sh`)
 
-`/f-mr` runs `bash commands/check.sh` as the quality gate before pushing
-(`/f-commit` does not run it — commits are gated only by the test-coverage
+`/sdd/mr` runs `bash commands/check.sh` as the quality gate before pushing
+(`/sdd/commit` does not run it — commits are gated only by the test-coverage
 check). The pipeline treats `exit 0` as clean and any non-zero exit as a stop
 signal.
 
@@ -80,7 +80,7 @@ For most projects this is enough — no setup required.
 Spring Boot with a separate `integrationTest` source set, Maven with
 profiles, monorepos that chain multiple commands, lint/format steps not
 wired into the default lifecycle), drop a script at `commands/check.sh` in
-the project root and `/f-mr` will prefer it over the framework default. A template ships with open-sdd:
+the project root and `/sdd/mr` will prefer it over the framework default. A template ships with open-sdd:
 
 ```bash
 # from the project root
@@ -102,7 +102,7 @@ What it *should not* do:
 - Mutate working state (no commits, no `git push`, no schema migrations).
 - Run optional/slow workflows that aren't in CI.
 
-**Test reports (recommended).** When `check.sh` fails, `/f-mr` may repair the
+**Test reports (recommended).** When `check.sh` fails, `/sdd/mr` may repair the
 code and re-run it. It accepts the green only if every test that ran on the
 failing run ran again, and reads that from the JUnit XML reports the run wrote.
 That catches a test excluded by any route (a build-file line, a script edit, a
@@ -127,17 +127,17 @@ Copy `templates/service-rules.md` to `.opensdd/service-rules.md` and
 document service-level invariants: business rules, fallback behavior,
 architecture constraints, historical guarantees.
 
-`/f-start` reads both `rules.md` (open-sdd global rules) and
+`/sdd/start` reads both `rules.md` (open-sdd global rules) and
 `.opensdd/service-rules.md` (per-project invariants) and compiles them
 into `.specwork/_state/<slug>-rules.json`.
 
 ### Doc registry (optional)
 
-open-sdd bundles doc commands (`/doc-catalog`, `/doc-adr`, `/doc-spec`,
-`/doc-investigation`, plus `/doc-ask` to query them all) that store and query a
+open-sdd bundles doc commands (`/sdd/doc-catalog`, `/sdd/doc-adr`, `/sdd/doc-spec`,
+`/sdd/doc-investigation`, plus `/sdd/doc-ask` to query them all) that store and query a
 central registry of service catalogs, ADRs, specs and investigations. When that
 registry is the `raw/` half of a two-layer vault (a `wiki/` sibling of `raw/`),
-`/doc-ingest` compiles it into the interconnected `wiki/` layer that `/doc-ask`
+`/sdd/doc-ingest` compiles it into the interconnected `wiki/` layer that `/sdd/doc-ask`
 reads. The registry location is controlled by:
 
 ```bash
@@ -154,7 +154,7 @@ Default: `${OPEN_SDD_ROOT:-$HOME}/.opensdd/registry/`.
 
 | Tool | Version | Why | Windows | macOS | Linux |
 |------|---------|-----|---------|-------|-------|
-| **LLM client** | Latest | Interprets `/f-*` commands, runs LLM inference | Varies by client | Varies by client | Varies by client |
+| **LLM client** | Latest | Interprets `/sdd/*` commands, runs LLM inference | Varies by client | Varies by client | Varies by client |
 | **git** | >= 2.x | All version control | Git Bash or WSL2 | Built-in | Built-in |
 | **Bash** | >= 4.x | All pipeline scripts (`commands/*.sh`) | Git Bash or WSL2 | Built-in | Built-in |
 | **Python** | >= 3.9 | Engine layer (`engine/`) | python.org or WSL2 | Built-in | Built-in |
@@ -266,7 +266,7 @@ recognise it. Either:
 # GitHub CLI — auto MR creation
 winget install GitHub.cli
 
-# GitLab CLI — auto MR on self-hosted GitLab (needed by /f-mr-review MR mode)
+# GitLab CLI — auto MR on self-hosted GitLab (needed by /sdd/mr-review MR mode)
 winget install glab
 ```
 
@@ -277,8 +277,8 @@ winget install glab
 git --version          # should show >= 2.x
 bash --version         # should show >= 4.x
 python3 --version      # should show >= 3.9
-gh --version           # optional, for /f-mr on GitHub
-glab version           # optional, for /f-mr on GitLab + /f-mr-review MR mode
+gh --version           # optional, for /sdd/mr on GitHub
+glab version           # optional, for /sdd/mr on GitLab + /sdd/mr-review MR mode
 ```
 
 ### Troubleshooting
@@ -288,7 +288,7 @@ glab version           # optional, for /f-mr on GitLab + /f-mr-review MR mode
 | `bash: command not found` | You're in CMD or PowerShell. Open Git Bash or the Ubuntu terminal. |
 | `python3: command not found` | Install Python and add it to PATH (Git Bash) or `sudo apt install python3` (WSL2). |
 | `install.sh: line X: syntax error` | You're running with CMD/PowerShell. Use `bash install.sh` from **Git Bash** or the Ubuntu terminal. |
-| `glab: command not found` | `winget install glab` (Git Bash) or `sudo apt install glab` (WSL2). Fallback: pass branch names to `/f-mr-review` instead of MR links. |
+| `glab: command not found` | `winget install glab` (Git Bash) or `sudo apt install glab` (WSL2). Fallback: pass branch names to `/sdd/mr-review` instead of MR links. |
 | Git operations are slow | You cloned on `/mnt/c/` (Windows drive). Re-clone inside the Linux filesystem (`~/team/`). |
 | LLM client can't find bash | Point your client's shell setting to the full path of `bash.exe` (Git Bash: `C:\Program Files\Git\bin\bash.exe`) or use the WSL2 terminal. |
 
@@ -328,7 +328,7 @@ open-sdd/
 │   ├── status.sh
 │   ├── test-design.sh
 │   ├── test-impl.sh
-│   ├── triage.sh                    # Internal — classifies the spec (run by /f-spec)
+│   ├── triage.sh                    # Internal — classifies the spec (run by /sdd/spec)
 │   ├── undo.sh
 │   ├── doc-catalog.sh               # doc commands (6)
 │   ├── doc-adr.sh
@@ -337,11 +337,11 @@ open-sdd/
 │   ├── doc-ask.sh
 │   └── doc-ingest.sh
 ├── templates/
-│   ├── rules.md                     # Global pipeline rules (compiled at /f-start)
+│   ├── rules.md                     # Global pipeline rules (compiled at /sdd/start)
 │   ├── service-rules.md             # Per-project invariants (copy to .opensdd/)
 │   ├── rules.json                   # Rules schema template
 │   ├── spec.md                      # Spec scaffold template
 │   ├── pipeline-reference.md        # Global SDD instructions (installed to opencode)
 │   └── check.sh.example             # Project-local validation-script template
-└── install.sh                       # Register /f-* commands as custom commands
+└── install.sh                       # Register /sdd/* commands as custom commands
 ```

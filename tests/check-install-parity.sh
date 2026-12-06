@@ -44,7 +44,7 @@ fi
 
 # Generated command files must carry real YAML frontmatter. A one-line
 # "---description: x---" header is not frontmatter: opencode parses the file
-# without metadata and silently drops the command, so /f-* and /doc-* never
+# without metadata and silently drops the command, so /sdd/* and /sdd/doc-* never
 # show up. Guard both installers against regressing to that form.
 if grep -q -- '---description:' "$BASH_INSTALL" "$PS_INSTALL"; then
   echo "Malformed frontmatter: installers must emit '---' / 'description: ...' / '---' on separate lines." >&2
@@ -59,7 +59,7 @@ HOME="$fake_home" bash "$BASH_INSTALL" >/dev/null 2>&1 || {
   exit 1
 }
 
-cmd_dir="$fake_home/.config/opencode/commands"
+cmd_dir="$fake_home/.config/opencode/commands/sdd"
 generated=0
 for file in "$cmd_dir"/*.md; do
   [ -f "$file" ] || continue

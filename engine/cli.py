@@ -31,8 +31,8 @@ def cmd_precheck(args: list[str]) -> int:
         # f-start gate: refuse to re-init over an already-initialized pipeline.
         if reason is None:
             print("ALREADY_INITIALIZED", file=sys.stderr)
-            print("Pipeline already initialized. Use /f-spec to draft or refine the spec, "
-                  "or /f-close to start over.", file=sys.stderr)
+            print("Pipeline already initialized. Use /sdd/spec to draft or refine the spec, "
+                  "or /sdd/close to start over.", file=sys.stderr)
             return 1
         print("SPECWORK_FRESH")
         return 0
@@ -45,7 +45,7 @@ def cmd_precheck(args: list[str]) -> int:
         slug = args[0]
         if not (SPECWORK / "_state" / f"{slug}-state.json").exists():
             print(f"NO_STATE: {slug}", file=sys.stderr)
-            print(f"No state file for '{slug}'. Run /f-start first.", file=sys.stderr)
+            print(f"No state file for '{slug}'. Run /sdd/start first.", file=sys.stderr)
             return 1
     print("SPECWORK_OK")
     return 0
@@ -150,7 +150,7 @@ def cmd_implement_check(args: list[str]) -> int:
         return 1
 
     # Plan is optional except on high-risk pipelines (forced tier wins over the
-    # automatic one — /f-spec --tier). Elsewhere /f-implement falls back to
+    # automatic one — /sdd/spec --tier). Elsewhere /sdd/implement falls back to
     # inline discovery from the spec when plan.json is absent. Staleness only
     # applies when a plan exists.
     from engine.tier import plan_required
@@ -274,7 +274,7 @@ def cmd_pipeline_inventory(args: list[str]) -> int:
 def cmd_risk_signals(args: list[str]) -> int:
     # Print the concrete, deterministic risk signals in the spec (one label per
     # line): db-migration, auth-security, breaking-api, data-destructive,
-    # concurrency. These are keyword matches, not the fuzzy triage tier — /f-auto
+    # concurrency. These are keyword matches, not the fuzzy triage tier — /sdd/auto
     # uses them to decide whether to pause and ask about the test steps. No
     # signals → no output, rc 0.
     slug = args[0] if args else resolve_slug()
@@ -290,7 +290,7 @@ def cmd_risk_signals(args: list[str]) -> int:
 def cmd_extract_reference_targets(args: list[str]) -> int:
     # Print one symbol per line from the spec: backtick tokens and /-prefixed
     # paths found on destructive-change trigger lines, excluding negated lines
-    # and the Safe Constraints section. Used by /f-plan to scope reference-update
+    # and the Safe Constraints section. Used by /sdd/plan to scope reference-update
     # searches. No symbols → no output, rc 0.
     from engine.gates import extract_reference_targets
     slug = args[0] if args else resolve_slug()
@@ -442,7 +442,7 @@ def cmd_coverage_check(args: list[str]) -> int:
 
 
 def cmd_conformance_check(args: list[str]) -> int:
-    # Advisory spec-conformance check run by /f-commit: lists the spec's Behavior
+    # Advisory spec-conformance check run by /sdd/commit: lists the spec's Behavior
     # ids (B1, B2, …) that no test added on this branch tags with `spec: B<n>`.
     # Always rc 0 — reports, never gates; silent for specs without ids.
     from engine.conformance import check
@@ -451,7 +451,7 @@ def cmd_conformance_check(args: list[str]) -> int:
 
 
 def cmd_promote_apply(args: list[str]) -> int:
-    # Append the rules the user approved in /f-close into the shared rules
+    # Append the rules the user approved in /sdd/close into the shared rules
     # (rules/ preferred, legacy .claude/rules/ fallback), append-only with
     # provenance. All targets are validated before any write.
     # rc 0 = written (or would be, with --dry-run), 1 = rejected, 2 = usage.
@@ -481,7 +481,7 @@ def cmd_promote_apply(args: list[str]) -> int:
 
 
 def cmd_audit_required(args: list[str]) -> int:
-    # High-risk auditor trigger for /f-commit. rc 1 = run /f-code-review
+    # High-risk auditor trigger for /sdd/commit. rc 1 = run /sdd/code-review
     # --auditor (high-risk pipeline, diff not yet audited); rc 0 = skip — every
     # other tier, an already-audited diff, or any internal error (fails open).
     from engine.audit import audit_required
@@ -512,7 +512,7 @@ def cmd_audit_record(args: list[str]) -> int:
 
 
 def _repair(cmd):
-    # /f-mr repair loop (engine/repair.py): state in the git dir, attempt cap,
+    # /sdd/mr repair loop (engine/repair.py): state in the git dir, attempt cap,
     # metric guard. commands/mr.sh drives it; see its docstring for the rcs.
     def handler(args: list[str]) -> int:
         from engine.repair import run
@@ -568,7 +568,7 @@ def cmd_catalog_freshness(args: list[str]) -> int:
 
 def cmd_ingest_status(args: list[str]) -> int:
     # Usage: ingest-status [<raw-root>] [<path under raw/> | session] — the facts
-    # /doc-ingest prints before its compile instructions. Implementation:
+    # /sdd/doc-ingest prints before its compile instructions. Implementation:
     # engine/ingest.py (commands/doc-ingest.sh wraps this entry point).
     from engine.ingest import plan, render
     from engine.registry import registry_root

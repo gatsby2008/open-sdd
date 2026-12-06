@@ -46,7 +46,7 @@ def pipeline_branch_status(branch: Optional[str] = None) -> dict:
     """Full picture of how ``.specwork/`` relates to ``branch`` (current branch
     if not given).
 
-    ``/f-close`` (and, by the same reasoning, anything else that decides
+    ``/sdd/close`` (and, by the same reasoning, anything else that decides
     whether it's safe to act on "the" pipeline on disk) must not assume
     "some .specwork/ exists" means "it's mine." ``.specwork/`` is gitignored
     and survives `git checkout`, so it routinely still holds a *different*
@@ -142,7 +142,7 @@ def branch_merge_status(branch: Optional[str], base: Optional[str], git=_git) ->
     Returns one of:
       ``"branch-gone"``  -- no local ref for ``branch``; almost certainly merged
                             and deleted (the usual post-MR cleanup), but a rename
-                            that skipped /f-resync looks identical, so callers
+                            that skipped /sdd/resync looks identical, so callers
                             must warn rather than act
       ``"merged"``       -- ``branch`` is an ancestor of ``base`` (or
                             ``origin/<base>``): its commits are already in
@@ -180,9 +180,9 @@ def pipeline_inventory(branch: Optional[str] = None, git=_git) -> dict:
     """Inventory every pipeline on disk and flag the closable leftovers.
 
     ``.specwork/`` is gitignored, so it survives `git checkout` and outlives the
-    branch it belongs to: finish a feature, merge the MR, never run /f-close, and
-    its state sits there indefinitely — at which point /f-start refuses to start
-    anything new ("Pipeline already active here") and points at /f-status to
+    branch it belongs to: finish a feature, merge the MR, never run /sdd/close, and
+    its state sits there indefinitely — at which point /sdd/start refuses to start
+    anything new ("Pipeline already active here") and points at /sdd/status to
     *continue* work that already shipped.
 
     ``pipeline_branch_status()`` answers "is this one mine?"; this answers "what
@@ -198,7 +198,7 @@ def pipeline_inventory(branch: Optional[str] = None, git=_git) -> dict:
                         and ``closable``
       orphans        -- pipelines not owned by ``branch``
       closable       -- orphans whose work already landed (``merged`` /
-                        ``branch-gone``) — the ones to name in a /f-close warning
+                        ``branch-gone``) — the ones to name in a /sdd/close warning
     """
     if branch is None:
         branch = _current_branch()
@@ -235,10 +235,10 @@ def require_specwork(spec_dir: str = ".specwork") -> Optional[str]:
     when the pipeline is not initialized here, else None."""
     root = Path(spec_dir)
     if not root.is_dir():
-        return f"No pipeline working directory ({spec_dir}/ not found). Run /f-start first."
+        return f"No pipeline working directory ({spec_dir}/ not found). Run /sdd/start first."
     state_dir = root / "_state"
     if not state_dir.is_dir() or not any(state_dir.glob("*-state.json")):
-        return f"Pipeline not initialized ({spec_dir}/_state has no *-state.json). Run /f-start first."
+        return f"Pipeline not initialized ({spec_dir}/_state has no *-state.json). Run /sdd/start first."
     return None
 
 
@@ -385,7 +385,7 @@ def format_staleness_error(slug: str) -> str:
         return ""
     return (
         f"Plan is stale: .specwork/_plan/{slug}-plan.md is older than the spec "
-        f"(the spec changed after the plan was written). Re-run /f-plan to refresh it, "
+        f"(the spec changed after the plan was written). Re-run /sdd/plan to refresh it, "
         f"or delete the plan to force a rebuild."
     )
 
