@@ -46,7 +46,7 @@ Do not create for:
 
 ## State
 
-- Service invariants: `.opensdd/service-rules.md` (per-project)
+- Service invariants: `.agents/rules/` (per-project)
 - Feature state: `.specwork/`
 - Prefer `.specwork/_state/*.json`
 

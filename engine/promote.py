@@ -6,10 +6,8 @@ prose: rules files mix hand-written business rules and design rationale, so
 every pre-existing line must survive byte-for-byte and in order. ``apply``
 only ever *inserts* lines and refuses to write if the result is anything else.
 
-Targets are the shared, committed rules under ``rules/*.md`` (the neutral home,
-preferred) or, as a legacy fallback, ``.claude/rules/*.md`` — which ``/sdd/start``
-syncs into the personal ``.opensdd/service-rules.md`` — never ``.opensdd/``
-itself: it is gitignored and ``/sdd/close`` deletes it.
+Targets are the shared, committed rules under ``.agents/rules/*.md``: one directory
+for every coding agent, owned by none of them.
 
 Each inserted bullet carries a provenance marker so promoted rules stay
 distinguishable from hand-written ones::
@@ -17,8 +15,7 @@ distinguishable from hand-written ones::
     - <rule> _(from spec <slug>, <YYYY-MM-DD>)_
 
 Wired as ``python3 -m engine.cli promote-apply <slug> '<json>' [--dry-run]``
-where ``<json>`` = ``[{"file": "rules/x.md", "section": "...", "rule": "..."}, ...]``.
-``.claude/rules/x.md`` is also accepted while a repository is on the legacy home.
+where ``<json>`` = ``[{"file": ".agents/rules/x.md", "section": "...", "rule": "..."}, ...]``.
 """
 from __future__ import annotations
 
@@ -28,19 +25,7 @@ import re
 from pathlib import Path
 
 
-def rules_home() -> Path:
-    """Resolve the repo's shared-rules home: neutral ``rules/`` preferred,
-    legacy ``.claude/rules/`` as fallback for not-yet-migrated repos, else
-    ``rules/`` for a fresh repo. Read and write must agree per repository."""
-    for p in (Path("rules"), Path(".claude") / "rules"):
-        if p.exists():
-            return p
-    return Path("rules")
-
-
-def _allowed_homes() -> list[Path]:
-    """All directories promoted rules may live in (neutral + legacy)."""
-    return [Path("rules"), Path(".claude") / "rules"]
+RULES_DIR = Path(".agents/rules")
 
 _HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*$")
 _BULLET = re.compile(r"^[-*]\s")
@@ -114,14 +99,10 @@ def _valid(entries: list[dict]) -> list[dict]:
 
 
 def check_target(path) -> None:
-    """Raise ValueError unless ``path`` is a markdown file under ``rules/`` or,
-    as legacy fallback, under ``.claude/rules/``."""
+    """Raise ValueError unless ``path`` is a markdown file directly under ``.agents/rules/``."""
     p = Path(path)
-    if p.suffix != ".md" or p.parent not in _allowed_homes():
-        raise ValueError(
-            f"refusing to write {path}: promoted rules go to rules/<topic>.md "
-            f"(or the legacy .claude/rules/ home)"
-        )
+    if p.suffix != ".md" or p.parent != RULES_DIR:
+        raise ValueError(f"refusing to write {path}: promoted rules go to {RULES_DIR}/<topic>.md")
 
 
 def plan(path, slug: str, entries: list[dict], date: str | None = None):
@@ -154,7 +135,7 @@ def apply_all(slug: str, entries: list[dict], dry_run: bool = False, date: str |
     """
     groups: dict[str, list[dict]] = {}
     for e in _valid(entries):
-        target = str(e.get("file") or rules_home() / "service-rules.md")
+        target = str(e.get("file") or RULES_DIR / "service-rules.md")
         check_target(target)
         groups.setdefault(target, []).append(e)
     for target, group in groups.items():

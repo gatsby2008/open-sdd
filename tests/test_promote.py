@@ -100,8 +100,8 @@ class TestApplyAll(unittest.TestCase):
         self.tmp = tempfile.mkdtemp()
         self.old_cwd = os.getcwd()
         os.chdir(self.tmp)
-        os.makedirs(".claude/rules")
-        with open(".claude/rules/leads.md", "w") as f:
+        os.makedirs(".agents/rules")
+        with open(".agents/rules/leads.md", "w") as f:
             f.write(RULES)
 
     def tearDown(self):
@@ -110,39 +110,26 @@ class TestApplyAll(unittest.TestCase):
 
     def test_groups_by_file_and_defaults_to_service_rules(self):
         written = promote.apply_all("s", [
-            {"file": ".claude/rules/leads.md", "section": "Business Invariants", "rule": "a"},
+            {"file": ".agents/rules/leads.md", "section": "Business Invariants", "rule": "a"},
             {"section": "Business Invariants", "rule": "b"},
         ], date=DATE)
-        self.assertEqual(written, {".claude/rules/leads.md": 1, ".claude/rules/service-rules.md": 1})
-        with open(".claude/rules/service-rules.md") as f:
+        self.assertEqual(written, {".agents/rules/leads.md": 1, ".agents/rules/service-rules.md": 1})
+        with open(".agents/rules/service-rules.md") as f:
             self.assertIn("- b _(from spec s, 2026-10-31)_", f.read())
 
     def test_dry_run_writes_nothing(self):
         written = promote.apply_all("s", [{"section": "X", "rule": "r"}], dry_run=True, date=DATE)
-        self.assertEqual(written, {".claude/rules/service-rules.md": 1})
-        self.assertFalse(os.path.exists(".claude/rules/service-rules.md"))
+        self.assertEqual(written, {".agents/rules/service-rules.md": 1})
+        self.assertFalse(os.path.exists(".agents/rules/service-rules.md"))
 
-    def test_prefers_neutral_rules_home_over_legacy(self):
-        os.makedirs("rules")
-        written = promote.apply_all("s", [
-            {"file": ".claude/rules/leads.md", "section": "Business Invariants", "rule": "a"},
-            {"section": "Business Invariants", "rule": "b"},
-        ], date=DATE)
-        # rules/ exists → the default target resolves there, not .claude/rules.
-        self.assertIn("rules/service-rules.md", written)
-        self.assertTrue(os.path.exists("rules/service-rules.md"))
-        self.assertFalse(os.path.exists(".claude/rules/service-rules.md"))
-        for target in (".claude/rules/leads.md",):
-            self.assertIn(target, written)
-
-    def test_targets_outside_claude_rules_are_refused_before_any_write(self):
-        for target in (".opensdd/service-rules.md", "docs/rules.md", ".claude/rules/x.txt"):
+    def test_targets_outside_agents_rules_are_refused_before_any_write(self):
+        for target in ("rules/x.md", "docs/rules.md", ".claude/rules/x.md", ".agents/rules/x.txt", ".agents/rules/sub/x.md"):
             with self.assertRaises(ValueError):
                 promote.apply_all("s", [
-                    {"file": ".claude/rules/leads.md", "section": "Business Invariants", "rule": "a"},
+                    {"file": ".agents/rules/leads.md", "section": "Business Invariants", "rule": "a"},
                     {"file": target, "section": "S", "rule": "r"},
                 ], date=DATE)
-        with open(".claude/rules/leads.md") as f:
+        with open(".agents/rules/leads.md") as f:
             self.assertEqual(f.read(), RULES)
 
 

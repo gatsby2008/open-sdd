@@ -1,44 +1,38 @@
 #!/usr/bin/env bash
-# /sdd/doc-spec — store a feature spec.md in the central spec registry so
-# /sdd/doc-ask can read it. Publish-only counterpart to /sdd/mr (which publishes
-# automatically inside the pipeline). For hand-written or standalone specs.
+# /sdd/doc-spec — archive a feature spec.md in the service repo at docs/specs/.
+# Store-only counterpart to /sdd/mr (which archives and commits it inside the
+# pipeline). For hand-written or standalone specs. The docs-registry keeps no
+# copy; /sdd/doc-catalog indexes docs/specs/ in the service catalog.
 #
-#   $OPEN_SDD_DOC_HOME/spec-registry/<service>/<slug>-spec.md
+#   <repo>/docs/specs/<slug>-spec.md
 #
 # Modes:
 #   doc-spec <path>   store the given spec file
 #   doc-spec          auto-detect the active .specwork spec, else usage
-#   doc-spec list     list specs already in the registry
+#   doc-spec list     list docs/specs/
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LIB_DIR="$SCRIPT_DIR/../lib"
-# shellcheck source=../lib/service-name.sh
-. "$LIB_DIR/service-name.sh"
 # shellcheck source=../lib/gates.sh
 . "$LIB_DIR/gates.sh"
 
 die() { echo "$*" >&2; exit 1; }
 
-REGISTRY="${OPEN_SDD_DOC_HOME:-${OPEN_SDD_ROOT:-$HOME}/.opensdd/registry}/spec-registry"
+ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" \
+  || die "Run /sdd/doc-spec from inside the service repo — specs live in its docs/specs/."
+SPECS_DIR="$ROOT/docs/specs"
 
 # ---- list mode ----------------------------------------------------------------
 
 if [ "${1:-}" = "list" ]; then
-  SERVICE_NAME="$(resolve_service_name)"
-  SPEC_DIR="$REGISTRY/$SERVICE_NAME"
-  if [ -d "$SPEC_DIR" ]; then
-    specs=("$SPEC_DIR"/*-spec.md)
-    if [ ${#specs[@]} -gt 0 ] && [ -f "${specs[0]}" ]; then
-      echo "Specs for $SERVICE_NAME:"
-      for spec in "${specs[@]}"; do
-        echo "  $(basename "$spec")"
-      done
-    else
-      echo "No specs found for $SERVICE_NAME."
-    fi
+  if ls "$SPECS_DIR"/*-spec.md >/dev/null 2>&1; then
+    echo "Specs in docs/specs/:"
+    for spec in "$SPECS_DIR"/*-spec.md; do
+      echo "  $(basename "$spec")"
+    done
   else
-    echo "No specs found for $SERVICE_NAME."
+    echo "No specs in docs/specs/."
     echo "Store a spec with /sdd/doc-spec <path>, or run the pipeline through /sdd/mr."
   fi
   exit 0
@@ -50,32 +44,29 @@ SPEC="${1:-}"
 
 if [ -n "$SPEC" ]; then
   [ -f "$SPEC" ] || die "Spec file not found: $SPEC
-Pass the path to a spec markdown file: /sdd/doc-spec docs/my-feature-spec.md"
+Pass the path to a spec markdown file: /sdd/doc-spec my-feature-spec.md"
 else
   # Use the properly-resolved slug for THIS branch — not a bare "grab any
   # *-spec.md found" fallback. .specwork/ is gitignored and survives
   # `git checkout`, so it commonly still holds a *different* branch's spec;
-  # auto-publishing that under the wrong pretext would be wrong even though
-  # this command isn't destructive like /sdd/close.
+  # archiving that one here would record another change as this one.
   slug="$(resolve_slug 2>/dev/null || true)"
   if [ -n "$slug" ]; then
     SPEC="$(find .specwork -maxdepth 2 -name "${slug}-spec.md" -type f 2>/dev/null | head -1)"
   fi
   [ -n "$SPEC" ] || die "Nothing to store. Pass a spec file path:
 
-  /sdd/doc-spec docs/my-feature-spec.md
+  /sdd/doc-spec my-feature-spec.md
 
 Or run this from a project with an active pipeline (.specwork/ spec) for the current branch."
 fi
 
-# ---- resolve service + destination name ---------------------------------------
-
-SERVICE="$(resolve_service_name)"
-echo "Service: $SERVICE"
 echo "Spec file: $SPEC"
 echo ""
 
-# /sdd/doc-ask only discovers *-spec.md in spec-registry/, so the destination name must end in it.
+# ---- destination name ---------------------------------------------------------
+
+# The catalog index only picks up *-spec.md in docs/specs/, so the name must end in it.
 base="$(basename "$SPEC")"
 if [ "${base%-spec.md}" != "$base" ]; then
   DEST_NAME="$base"
@@ -92,7 +83,8 @@ else
   fi
 fi
 
-echo "Destination: $REGISTRY/$SERVICE/$DEST_NAME"
+DEST="$SPECS_DIR/$DEST_NAME"
+echo "Destination: $DEST"
 echo ""
 
 # ---- instructions ------------------------------------------------------------
@@ -100,19 +92,27 @@ echo ""
 echo "---"
 echo "Instructions:"
 echo ""
-echo "1. Store the spec STRAIGHT in the registry — no confirmation prompt:"
-echo "   mkdir -p \"$REGISTRY/$SERVICE\""
-echo "   cp \"$SPEC\" \"$REGISTRY/$SERVICE/$DEST_NAME\""
+if [ -f "$DEST" ] && ! cmp -s "$SPEC" "$DEST"; then
+  echo "0. docs/specs/$DEST_NAME already exists with different content. Show the user"
+  echo "   both and ask before overwriting: an archived spec is the record of a change"
+  echo "   that may already have shipped."
+  echo ""
+fi
+echo "1. Copy the spec into the repo — no confirmation prompt, and do NOT commit it:"
+echo "   mkdir -p \"$SPECS_DIR\""
+echo "   cp \"$SPEC\" \"$DEST\""
+echo "   It belongs in the user's commit, next to the change it describes."
 echo ""
-echo "2. List the registry to confirm, and print the stored path:"
-echo "   ls -1 \"$REGISTRY/$SERVICE/\"*-spec.md 2>/dev/null | xargs -n1 basename | sort"
+echo "2. List docs/specs/ to confirm, and print the stored path:"
+echo "   ls -1 \"$SPECS_DIR/\"*-spec.md 2>/dev/null | xargs -n1 basename | sort"
 echo ""
 
-# Nudge toward the canonical sections /sdd/doc-ask reads, without failing.
-if ! grep -qE '^## (Summary|Behavior)' "$SPEC" 2>/dev/null; then
-  echo "Tip: /sdd/doc-ask reads ## Summary, ## Behavior, ## Scope, ## Safe Constraints,"
-  echo "and ## Open Questions — add them for richer answers."
+# Nudge toward the sections the catalog index and later readers rely on, without failing.
+if ! grep -qE '^## Summary' "$SPEC" 2>/dev/null || ! grep -qE '^## Why' "$SPEC" 2>/dev/null; then
+  echo "Tip: the catalog index reads ## Summary, and ## Why keeps the reason for the"
+  echo "change — add them for a useful archive."
   echo ""
 fi
 
-echo "Run /sdd/doc-ask to ask feature/spec questions across services."
+echo "Commit it with the change (/sdd/commit). After the MR merges, run /sdd/doc-catalog"
+echo "so the service catalog's Decisions & Specs index lists it for other services."

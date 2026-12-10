@@ -507,63 +507,19 @@ else
   bad "start.sh should warn about pre-tracked .specwork :: ${out:0:200}"
 fi
 
-echo "== start.sh also gitignores .opensdd/ =="
-d=$(new_repo gitignore-opensdd); cd "$d"
-out="$($TO bash "$REPO/commands/start.sh" "opensdd body" --keep 2>&1 </dev/null)"; rc=$?
-if grep -qE '^\.opensdd(/|$)' .gitignore; then
-  ok "start.sh gitignores .opensdd/"
+echo "== start.sh compiles service rules from .agents/rules/ =="
+d=$(new_repo rules-agents); cd "$d"
+mkdir -p .agents/rules
+printf '%s\n' "# Domain A" "" "## Invariants" "" "- alpha invariant." > .agents/rules/a.md
+printf '%s\n' "# Notes" "" "- not a rule." > .agents/rules/README.md
+out="$($TO bash "$REPO/commands/start.sh" "rules ticket" --keep 2>&1 </dev/null)"; rc=$?
+RULES_JSON=$(find .specwork/_state -name '*-rules.json' 2>/dev/null | head -1)
+if [ -n "$RULES_JSON" ] && grep -qF "alpha invariant." "$RULES_JSON" && ! grep -qF "not a rule." "$RULES_JSON"; then
+  ok "start.sh compiles .agents/rules/ into rules.json (README skipped)"
 else
-  bad "start.sh did not gitignore .opensdd/ :: $(head -20 .gitignore)"
+  bad "start.sh rules.json wrong :: ${out:0:200}"
 fi
-
-d=$(new_repo gitignore-opensdd-set); cd "$d"
-printf '.opensdd/\n' > .gitignore
-out="$($TO bash "$REPO/commands/start.sh" "already set body" --keep 2>&1 </dev/null)"; rc=$?
-oc=$(grep -cE '^\.opensdd(/|$)' .gitignore)
-if [ "$oc" = "1" ]; then
-  ok "start.sh idempotent for .opensdd/ (no duplicates)"
-else
-  bad "start.sh duplicated entries (.opensdd=$oc)"
-fi
-
-echo "== start.sh syncs .opensdd/service-rules.md from legacy .claude/rules/ =="
-d=$(new_repo rules-sync); cd "$d"
-mkdir -p .claude/rules
-printf '%s\n' "# Domain A" "" "## Invariants" "" "- alpha invariant." > .claude/rules/a.md
-printf '%s\n' "# Domain B" "" "## Invariants" "" "- bravo invariant." > .claude/rules/b.md
-out="$($TO bash "$REPO/commands/start.sh" "rules sync ticket" --keep 2>&1 </dev/null)"; rc=$?
-if [ -f .opensdd/service-rules.md ] \
-   && grep -qF "BEGIN imported from shared rules" .opensdd/service-rules.md \
-   && grep -qF "alpha invariant." .opensdd/service-rules.md \
-   && grep -qF "bravo invariant." .opensdd/service-rules.md; then
-  ok "start.sh syncs legacy .claude/rules/ into .opensdd/service-rules.md"
-else
-  bad "start.sh did not sync legacy .claude/rules/ :: ${out:0:200}"
-fi
-
-# Re-sync: personal content outside the managed block survives; block not duplicated.
-printf '\n%s\n' "- my personal local rule." >> .opensdd/service-rules.md
-out="$($TO bash "$REPO/commands/start.sh" "rules resync ticket" --keep 2>&1 </dev/null)"; rc=$?
-blocks=$(grep -cF "BEGIN imported from shared rules" .opensdd/service-rules.md)
-if [ "$blocks" = "1" ] && grep -qF "my personal local rule." .opensdd/service-rules.md; then
-  ok "start.sh re-sync preserves personal rules and does not duplicate the block"
-else
-  bad "start.sh re-sync wrong (blocks=$blocks) :: $(head -5 .opensdd/service-rules.md)"
-fi
-
-echo "== start.sh prefers neutral rules/ over legacy .claude/rules/ =="
-d=$(new_repo rules-prefer); cd "$d"
-mkdir -p rules .claude/rules
-printf '%s\n' "# Neutral" "" "## Invariants" "" "- neutral invariant." > rules/neutral.md
-printf '%s\n' "# Legacy" "" "## Invariants" "" "- legacy invariant." > .claude/rules/legacy.md
-out="$($TO bash "$REPO/commands/start.sh" "rules prefer ticket" --keep 2>&1 </dev/null)"; rc=$?
-if [ -f .opensdd/service-rules.md ] \
-   && grep -qF "neutral invariant." .opensdd/service-rules.md \
-   && ! grep -qF "legacy invariant." .opensdd/service-rules.md; then
-  ok "start.sh prefers rules/ and ignores .claude/rules/ when both exist"
-else
-  bad "start.sh did not prefer rules/ :: ${out:0:200}"
-fi
+[ ! -e .opensdd ] && ok "start.sh creates no .opensdd/ in the project" || bad "start.sh still creates .opensdd/"
 
 echo "== start.sh preserves free text in source.md (regression) =="
 # Plain free-text input must land in the source body, not an empty file.
@@ -650,17 +606,21 @@ skip0=$(python3 -c "import json; print(json.load(open('.specwork/_state/tri-test
 
 echo "== doc-ask: one query across the registries =="
 ASK_REG="$SCRATCH_ROOT/ask-reg"
-mkdir -p "$ASK_REG/spec-registry/lead-service" "$ASK_REG/adr-registry/lead-service" "$ASK_REG/service-catalog"
-printf '# demo\n## Behavior\nSkip dedupe when applicationId is null.\n## Open Questions\n- [ ] **#1** Who owns the TTL?\n' > "$ASK_REG/spec-registry/lead-service/dedupe-spec.md"
-printf -- '---\ntitle: SNS fan-out\n---\n## Decision\nPublish LeadCreated via SNS.\n' > "$ASK_REG/adr-registry/lead-service/P-1-ADR-001-sns.md"
+mkdir -p "$ASK_REG/service-catalog" "$ASK_REG/adr-registry/lead-service"
+ASK_REPO=$(new_repo ask-repo)
+mkdir -p "$ASK_REPO/docs/specs" "$ASK_REPO/docs/adr"
+printf '# demo\n## Behavior\nSkip dedupe when applicationId is null.\n## Open Questions\n- [ ] **#1** Who owns the TTL?\n' > "$ASK_REPO/docs/specs/dedupe-spec.md"
+printf -- '---\ntitle: SNS fan-out\n---\n## Decision\nPublish LeadCreated via SNS.\n' > "$ASK_REPO/docs/adr/P-1-ADR-001-sns.md"
+printf '# old\nLeadCreated\n' > "$ASK_REG/adr-registry/lead-service/P-0-ADR-001-old.md"
 printf '# Service: marketing-service\n## Consumes (SQS)\n- LeadCreated\n' > "$ASK_REG/service-catalog/marketing-service.md"
-out="$(OPEN_SDD_DOC_HOME="$ASK_REG" bash "$REPO/commands/doc-ask.sh" "who consumes LeadCreated and why SNS?" 2>&1 </dev/null)"
+out="$(cd "$ASK_REPO" && OPEN_SDD_DOC_HOME="$ASK_REG" bash "$REPO/commands/doc-ask.sh" "who consumes LeadCreated and why SNS?" 2>&1 </dev/null)"
 printf '%s' "$out" | grep -qF "FILE: service-catalog/marketing-service.md" && ok "doc-ask loads the matching catalog" || bad "doc-ask catalog missing :: ${out:0:160}"
-printf '%s' "$out" | grep -qF "FILE: adr-registry/lead-service/P-1-ADR-001-sns.md" && ok "doc-ask crosses registries (ADR too)" || bad "doc-ask ADR missing"
-printf '%s' "$out" | grep -qF "spec-registry/lead-service/dedupe-spec.md" && ok "doc-ask index lists every doc" || bad "doc-ask index incomplete"
-out="$(OPEN_SDD_DOC_HOME="$ASK_REG" bash "$REPO/commands/doc-ask.sh" "type:spec which specs have open questions?" 2>&1 </dev/null)"
+printf '%s' "$out" | grep -qF "FILE: docs/adr/P-1-ADR-001-sns.md" && ok "doc-ask reads this repo's ADRs" || bad "doc-ask ADR missing"
+printf '%s' "$out" | grep -qF "docs/specs/dedupe-spec.md" && ok "doc-ask index lists every doc" || bad "doc-ask index incomplete"
+printf '%s' "$out" | grep -qF "P-0-ADR-001-old.md" && bad "doc-ask read an ADR left in the registry" || ok "doc-ask ignores ADRs left in the registry"
+out="$(cd "$ASK_REPO" && OPEN_SDD_DOC_HOME="$ASK_REG" bash "$REPO/commands/doc-ask.sh" "type:spec which specs have open questions?" 2>&1 </dev/null)"
 printf '%s' "$out" | grep -qF "Who owns the TTL?" && ok "doc-ask open-questions filter" || bad "doc-ask OQ filter :: ${out:0:160}"
-printf '%s' "$out" | grep -qF "FILE: adr-registry" && bad "doc-ask type:spec leaked an ADR" || ok "doc-ask type:spec scopes to specs"
+printf '%s' "$out" | grep -qF "FILE: docs/adr" && bad "doc-ask type:spec leaked an ADR" || ok "doc-ask type:spec scopes to specs"
 out="$(OPEN_SDD_DOC_HOME="$SCRATCH_ROOT/empty-reg" bash "$REPO/commands/doc-ask.sh" "x" 2>&1 </dev/null)"
 printf '%s' "$out" | grep -qF "No documents found" && ok "doc-ask graceful on empty registry" || bad "doc-ask empty-registry path"
 out="$(bash "$REPO/commands/doc-ask.sh" 2>&1 </dev/null)"

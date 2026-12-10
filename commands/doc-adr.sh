@@ -1,44 +1,42 @@
 #!/usr/bin/env bash
+# /sdd/doc-adr — gather context for a new Architecture Decision Record and tell
+# the agent where to write it: the service repo's docs/adr/, so the decision is
+# reviewed in the MR and versioned with the code it explains. The docs-registry
+# keeps no copy; /sdd/doc-catalog indexes docs/adr/ in the service catalog.
+#
+# Modes:
+#   doc-adr list              list docs/adr/
+#   doc-adr open-questions    resolved Open Questions as ADR candidates
+#   doc-adr <TICKET-ID>       Jira mode
+#   doc-adr "<description>"   start from a one-line decision
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-LIB_DIR="$SCRIPT_DIR/../lib"
-# shellcheck source=../lib/service-name.sh
-. "$LIB_DIR/service-name.sh"
 
 die() { echo "$*" >&2; exit 1; }
 
-REGISTRY="${OPEN_SDD_DOC_HOME:-${OPEN_SDD_ROOT:-$HOME}/.opensdd/registry}/adr-registry"
+ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" \
+  || die "Run /sdd/doc-adr from inside the service repo — ADRs live in its docs/adr/."
+ADR_DIR="$ROOT/docs/adr"
 
-# ---- parse arguments ---------------------------------------------------------
+# ---- list mode ---------------------------------------------------------------
 
 if [ "${1:-}" = "list" ]; then
-  SERVICE_NAME="$(resolve_service_name)"
-  ADR_DIR="$REGISTRY/$SERVICE_NAME"
-  if [ -d "$ADR_DIR" ]; then
-    count="$(ls -1 "$ADR_DIR"/*.md 2>/dev/null | wc -l | tr -d ' ')"
-    if [ "$count" -gt 0 ]; then
-      echo "ADRs for $SERVICE_NAME ($count total):"
-      ls -1 "$ADR_DIR"/*.md 2>/dev/null | xargs -n1 basename | sort | sed 's/^/  /'
-    else
-      echo "No ADRs found for $SERVICE_NAME."
-    fi
+  if ls "$ADR_DIR"/*.md >/dev/null 2>&1; then
+    count="$(ls -1 "$ADR_DIR"/*.md | wc -l | tr -d ' ')"
+    echo "ADRs in docs/adr/ ($count total):"
+    for f in "$ADR_DIR"/*.md; do
+      title="$(grep -m1 '^# ADR-' "$f" 2>/dev/null | sed 's/^# //' || true)"
+      printf "  %-52s  %s\n" "$(basename "$f")" "$title"
+    done
   else
-    echo "No ADRs found for $SERVICE_NAME."
-    echo "Run /sdd/doc-adr in this repo to create and publish one."
+    echo "No ADRs in docs/adr/."
+    echo "Run /sdd/doc-adr in this repo to create one."
   fi
   exit 0
 fi
 
-# ---- detect service ----------------------------------------------------------
+# ---- next number (repo-wide, monotonic) --------------------------------------
 
-SERVICE_NAME="$(resolve_service_name)"
-
-# ---- helpers ----------------------------------------------------------------
-
-# ADR numbering is service-wide and monotonic, scoped to the registry subdir
-# (registry is the single home — there is no in-repo docs/adr/).
-ADR_DIR="$REGISTRY/$SERVICE_NAME"
 NEXT_ADR=1
 if [ -d "$ADR_DIR" ]; then
   LAST=$(find "$ADR_DIR" -name "*-ADR-[0-9][0-9][0-9]-*.md" 2>/dev/null \
@@ -59,7 +57,7 @@ fi
 
 ARG="${1:-}"
 
-echo "Service: $SERVICE_NAME"
+echo "Repo: $ROOT"
 echo "Next ADR number: ADR-$(printf '%03d' "$NEXT_ADR")"
 echo "Branch: $BRANCH"
 [ -n "$TICKET" ] && echo "Ticket: $TICKET"
@@ -92,8 +90,8 @@ elif [ -n "$ARG" ]; then
 fi
 
 echo ""
-echo "Existing ADRs for $SERVICE_NAME in the registry:"
-if [ -d "$ADR_DIR" ] && ls "$ADR_DIR"/*ADR-*.md >/dev/null 2>&1; then
+echo "Existing ADRs in docs/adr/:"
+if ls "$ADR_DIR"/*ADR-*.md >/dev/null 2>&1; then
   ls -1 "$ADR_DIR"/*ADR-*.md 2>/dev/null | xargs -n1 basename | sort
 else
   echo "(none yet)"
@@ -109,11 +107,17 @@ echo ""
 echo "1. Use the context above to draft the ADR."
 echo "   Filename: ${TICKET:-NOTICKET}-ADR-$(printf '%03d' "$NEXT_ADR")-<kebab-slug>.md"
 echo ""
-echo "2. Write it STRAIGHT to the registry — no copy in the repo, no confirmation prompt:"
-echo "   mkdir -p \"$REGISTRY/$SERVICE_NAME\""
-echo "   # write the ADR to \"$REGISTRY/$SERVICE_NAME/<filename>.md\""
+echo "2. Write it to the repo's docs/adr/ — no confirmation prompt, and do NOT commit it:"
+echo "   mkdir -p \"$ADR_DIR\""
+echo "   # write the ADR to \"$ADR_DIR/<filename>.md\""
+echo "   It belongs in the user's commit, next to the code it explains, so it is"
+echo "   reviewed in the same MR. Write it on the branch that implements the decision."
 echo ""
-echo "3. List the registry to confirm, and print the stored path:"
-echo "   ls -1 \"$REGISTRY/$SERVICE_NAME/\"*.md 2>/dev/null | xargs -n1 basename | sort"
+echo "3. List docs/adr/ to confirm, and print the stored path:"
+echo "   ls -1 \"$ADR_DIR/\"*.md 2>/dev/null | xargs -n1 basename | sort"
 echo ""
-echo "Run /sdd/doc-ask to ask questions across the registry."
+echo "Parallel branches can pick the same number: if two ADRs share one after a rebase,"
+echo "renumber the one that has not merged yet (file name and '# ADR-NNN' heading)."
+echo ""
+echo "Commit it with the change (/sdd/commit). After the MR merges, run /sdd/doc-catalog"
+echo "so the service catalog's Decisions & Specs index lists it for other services."

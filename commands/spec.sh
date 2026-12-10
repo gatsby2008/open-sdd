@@ -28,6 +28,7 @@ TEMPLATES_DIR="$SCRIPT_DIR/../templates"
 ENGINE_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 source "$LIB_DIR/gates.sh"
+source "$LIB_DIR/rules.sh"
 
 # ---- helpers ----------------------------------------------------------------
 
@@ -270,6 +271,8 @@ else
   echo ""
 fi
 
+print_service_rules
+
 # ---- step 9: print new context ----------------------------------------------
 
 if [ -n "$CONTEXT_SECTIONS" ]; then
@@ -320,8 +323,19 @@ Rules:
 5. Each ## Behavior item starts with a stable id: \`1. **B1** — <behavior>\`,
    numbered B1, B2, … in order. Tests reference these ids qualified by the
    slug (\`spec: ${SLUG}#B<n>\`) and /sdd/commit reports any id no test covers.
-6. NEVER touch .specwork/_spec/${SLUG}-source.md — it is immutable.
-7. Do not write a ## Triage section. Only triage.sh writes or removes it
+6. ## Why restates the business problem and the expected outcome in your
+   own words, in business terms. Never paste the ticket body: the spec is
+   archived in the repo (docs/specs/), and ticket text often carries noise,
+   customer names or data. When the source says what to build but not why,
+   write [NOT IN SOURCE] in place of the missing line — never invent a reason.
+   ## Success Criteria works the same: business-level checks that the problem
+   is solved (a metric, a manual check a person runs, a complaint that stops),
+   not the Behaviors restated. A missing Why or Success Criteria is NOT an Open
+   Question — it does not make behavior ambiguous and must not block the
+   pipeline. Say it in one line when you report the draft ("Why not in source —
+   refine with the ticket owner's answer").
+7. NEVER touch .specwork/_spec/${SLUG}-source.md — it is immutable.
+8. Do not write a ## Triage section. Only triage.sh writes or removes it
    (it records a tier forced with /sdd/spec --tier).
 
 If new context (files, jira, free text) was supplied above, fold
@@ -339,7 +353,8 @@ Integrate the NEW CONTEXT above into the CURRENT SPEC at $SPEC_FILE.
 
 Rules:
 1. NEVER delete user-authored content. Resolutions append; they do not remove.
-2. NEVER modify ## Summary or the spec title unless the input explicitly contradicts them.
+2. NEVER modify ## Summary, ## Why or the spec title unless the input explicitly contradicts them
+   (filling an empty ## Why or a [NOT IN SOURCE] line is not a contradiction).
 3. NEVER touch .specwork/_spec/${SLUG}-source.md. The original source is immutable.
 4. Preserve section order and heading text exactly.
 5. NEVER renumber or reuse Behavior ids. A new Behavior gets the next unused
@@ -354,7 +369,7 @@ Mapping guidance:
 | If the input is... | Then... |
 |--------------------|---------|
 | A file with a class / endpoint / service | Add to ## Implementation Context. If it answers an open OQ, mark it resolved. |
-| A Jira ticket | Extract behaviors → ## Behavior. Constraints → ## Safe Constraints. Scope → ## Expected Change Scope. |
+| A Jira ticket | Extract behaviors → ## Behavior. Constraints → ## Safe Constraints. Scope → ## Expected Change Scope. Business reason / acceptance criteria → ## Why / ## Success Criteria, summarized, never pasted. |
 | Free text that answers an OQ (#N) | Flip - [ ] to - [x] and append " — resolved: <answer>". |
 | Free text with a new rule | Add to ## Safe Constraints (Safe or Unsafe). |
 | Anything ambiguous | Append a new Open Question. Do not guess. |

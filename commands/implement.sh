@@ -6,6 +6,7 @@ ENGINE_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 engine() { PYTHONPATH="$ENGINE_ROOT" python3 -m engine.cli "$@"; }
 source "$SCRIPT_DIR/../lib/non_interactive.sh"
+source "$SCRIPT_DIR/../lib/rules.sh"
 
 # ---- helpers ----------------------------------------------------------------
 
@@ -291,6 +292,7 @@ PY
 fi
 
 echo ""
+print_service_rules
 
 if [ "$NO_PLAN_MODE" = "true" ]; then
   fmt_bold "Instructions (no-plan workflow)"

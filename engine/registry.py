@@ -1,7 +1,9 @@
 """Selective retrieval over the doc registries — the logic behind /sdd/doc-ask.
 
-One query reads the four registries written by /sdd/doc-catalog, /sdd/doc-adr, /sdd/doc-spec
-(/sdd/mr) and /sdd/doc-investigation and prints, for the model to answer from:
+One query reads the registry — service catalogs (/sdd/doc-catalog, each ending with a
+Decisions & Specs index of the ADRs and specs kept in that service's repo) and
+investigations (/sdd/doc-investigation) — plus the docs/adr/ and docs/specs/ of the repo
+it runs in. It prints, for the model to answer from:
 
   1. an INDEX of every in-scope document (always — the fallback when term search
      misses, e.g. a Spanish question over English docs);
@@ -32,21 +34,24 @@ from typing import Optional
 
 from engine.ingest import log_watermark
 
-# type -> registry directory, in output order.
-REGISTRIES = {
+# type -> directory, in output order. Catalogs and investigations live in the
+# registry; ADRs and specs live in each service's repo, so only those of the
+# current one can be read in full.
+SOURCES = {
     "catalog": "service-catalog",
-    "adr": "adr-registry",
-    "spec": "spec-registry",
+    "adr": "docs/adr",
+    "spec": "docs/specs",
     "investigation": "investigation-registry",
 }
+IN_REPO = ("adr", "spec")
 
 TYPE_ALIASES = {
     "catalog": "catalog", "catalogs": "catalog", "catalogo": "catalog",
     "catalogos": "catalog", "catálogo": "catalog", "catálogos": "catalog",
     "service-catalog": "catalog",
     "adr": "adr", "adrs": "adr", "decision": "adr", "decisions": "adr",
-    "decision-records": "adr", "adr-registry": "adr",
-    "spec": "spec", "specs": "spec", "spec-registry": "spec",
+    "decision-records": "adr",
+    "spec": "spec", "specs": "spec",
     "investigation": "investigation", "investigations": "investigation",
     "investigacion": "investigation", "investigaciones": "investigation",
     "investigación": "investigation", "inv": "investigation",
@@ -69,7 +74,10 @@ KIND_BOOST = 1.5
 
 HINTS = {
     "catalog": "Catalogs: follow Publishes -> topic/queue -> Consumes across services "
-               "to chain event flows; Endpoints tables answer who-calls-what.",
+               "to chain event flows; Endpoints tables answer who-calls-what. "
+               "Decisions & Specs indexes the ADRs and specs kept in that service's "
+               "repo: the one line is the gist, the full text is at the listed path "
+               "there.",
     "adr": "ADRs: answer from Context + Decision; follow Supersedes/Superseded-by "
            "chains and say which decision is current.",
     "spec": "Specs: Behavior and Scope describe the feature; Safe Constraints bound "
@@ -124,7 +132,7 @@ class Query:
 @dataclass
 class Doc:
     kind: str
-    rel: str            # path relative to the registry root, e.g. adr-registry/x/y.md
+    rel: str            # path relative to the registry root, or to the repo for ADRs and specs
     path: Path
     service: str
     title: str
@@ -156,12 +164,12 @@ def parse_query(args: list[str]) -> Query:
                         types.append(canon)
                 else:
                     warnings.append(f"unknown type '{part}' ignored "
-                                    f"(valid: {', '.join(REGISTRIES)})")
+                                    f"(valid: {', '.join(SOURCES)})")
         return " "
 
     text = _FILTER.sub(take, raw).strip()
-    ordered = [t for t in REGISTRIES if t in types]
-    return Query(text=text, types=ordered or list(REGISTRIES), service=service,
+    ordered = [t for t in SOURCES if t in types]
+    return Query(text=text, types=ordered or list(SOURCES), service=service,
                  warnings=warnings, explicit_types=bool(ordered))
 
 
@@ -186,7 +194,7 @@ def _stem(word: str) -> str:
 
 
 def kind_intent(text: str) -> set[str]:
-    """Registries the question names ('which specs…', 'decisiones sobre…')."""
+    """Kinds of document the question names ('which specs…', 'decisiones sobre…')."""
     return {KIND_WORDS[_fold(w)] for w in re.findall(r"[\w]+", text) if _fold(w) in KIND_WORDS}
 
 
@@ -273,6 +281,20 @@ def _date(text: str, meta: dict[str, str], path: Path) -> str:
     return date.fromtimestamp(path.stat().st_mtime).isoformat()
 
 
+def repo_root() -> Optional[Path]:
+    """Root of the git repo the command runs in, if any."""
+    top = _git(["rev-parse", "--show-toplevel"], ".")
+    return Path(top) if top else None
+
+
+def repo_service(repo: Path) -> str:
+    """Registry key of the service at `repo` (lib/service-name.sh)."""
+    lib = Path(__file__).resolve().parent.parent / "lib" / "service-name.sh"
+    out = subprocess.run(["bash", "-c", '. "$1" && resolve_service_name', "_", str(lib)],
+                         cwd=repo, capture_output=True, text=True)
+    return out.stdout.strip() or repo.name
+
+
 def _service(kind: str, parts: tuple[str, ...]) -> str:
     # catalog: service-catalog/<svc>.md or service-catalog/docs/<svc>/x.md;
     # the rest: <registry>/<svc>/x.md
@@ -283,12 +305,18 @@ def _service(kind: str, parts: tuple[str, ...]) -> str:
     return parts[0] if len(parts) > 1 else "-"
 
 
-def load_docs(root: Path, types: list[str]) -> list[Doc]:
+def load_docs(root: Path, types: list[str], repo: Optional[Path] = None) -> list[Doc]:
+    """Documents of `types`: catalogs and investigations under the registry `root`,
+    ADRs and specs under `repo` (skipped when None)."""
     docs = []
+    own = None
     for kind in types:
-        base = root / REGISTRIES[kind]
-        if not base.is_dir():
+        home = repo if kind in IN_REPO else root
+        if home is None or not (home / SOURCES[kind]).is_dir():
             continue
+        base = home / SOURCES[kind]
+        if kind in IN_REPO and own is None:
+            own = repo_service(home)
         for path in sorted(base.rglob("*.md")):
             parts = path.relative_to(base).parts
             if any(p.startswith(".") or p == "templates" for p in parts):
@@ -298,8 +326,8 @@ def load_docs(root: Path, types: list[str]) -> list[Doc]:
             text = path.read_text(errors="replace")
             meta = _frontmatter(text)
             docs.append(Doc(
-                kind=kind, rel=str(path.relative_to(root)), path=path,
-                service=_service(kind, parts).lower(),
+                kind=kind, rel=str(path.relative_to(home)), path=path,
+                service=own if kind in IN_REPO else _service(kind, parts).lower(),
                 title=_title(text, meta, path.stem), date=_date(text, meta, path),
                 text=text,
             ))
@@ -583,9 +611,9 @@ def select(query: Query, docs: list[Doc], budget: int = DEFAULT_BUDGET) -> Resul
 
 
 def _ordered(loaded: list[tuple[Doc, str]]) -> list[tuple[Doc, str]]:
-    """Group by registry (fixed order); investigations oldest first."""
+    """Group by kind (fixed order); investigations oldest first."""
     out = []
-    for kind in REGISTRIES:
+    for kind in SOURCES:
         group = [x for x in loaded if x[0].kind == kind]
         if kind == "investigation":
             group.sort(key=lambda x: x[0].date)
@@ -612,7 +640,7 @@ def render(res: Result) -> str:
                    "and /sdd/doc-investigation, then ask again.")
         return "\n".join(out) + "\n"
 
-    wiki = wiki_status(res.root, res.scope)
+    wiki = wiki_status(res.root, [d for d in res.scope if d.kind not in IN_REPO])
     if wiki:
         wdir, mark, newer = wiki
         out.append(f"WIKI: {wdir} (last ingest: {mark}) — its [[backlinks]] help with "
@@ -626,7 +654,7 @@ def render(res: Result) -> str:
         out.append("")
 
     out.append("INDEX")
-    for d in sorted(res.scope, key=lambda d: (list(REGISTRIES).index(d.kind), d.rel)):
+    for d in sorted(res.scope, key=lambda d: (list(SOURCES).index(d.kind), d.rel)):
         out.append(f"  {d.kind:<13} {d.rel}  —  {d.title}  ({d.date})")
     out.append("")
 
@@ -660,13 +688,14 @@ def render(res: Result) -> str:
         out.append("")
 
     if res.also:
-        out.append("ALSO MATCHED (not loaded — read with: cat <registry>/<path>)")
+        out.append("ALSO MATCHED (not loaded — read with: cat <registry>/<path>; "
+                   "docs/ paths are in this repo)")
         for d in res.also:
             out.append(f"  {d.rel}  [score {d.score:.1f}]")
         out.append("")
 
     kinds = {d.kind for d, _ in res.loaded}
-    hints = [HINTS[k] for k in REGISTRIES if k in kinds]
+    hints = [HINTS[k] for k in SOURCES if k in kinds]
     if hints:
         out.append("HINTS")
         out.extend(f"  - {h}" for h in hints)
@@ -674,17 +703,17 @@ def render(res: Result) -> str:
 
     matched = [d for d, _ in res.loaded if d.score] + res.also
     if not q.explicit_types and len(matched) >= 3:
-        top = max(REGISTRIES, key=lambda k: sum(d.kind == k for d in matched))
+        top = max(SOURCES, key=lambda k: sum(d.kind == k for d in matched))
         share = sum(d.kind == top for d in matched) / len(matched)
         if share >= 0.8:
-            out.append(f"tip: {round(share * 100)}% of matches are in {REGISTRIES[top]}"
+            out.append(f"tip: {round(share * 100)}% of matches are in {SOURCES[top]}"
                        f" — add type:{top} to narrow.")
             out.append("")
 
     out.append("---")
     out.append(f"Question: {q.text}")
     out.append("Answer from the documents above. Cite every claim as its path "
-               "(e.g. adr-registry/<service>/<file>.md). If an INDEX entry looks "
+               "(e.g. service-catalog/<service>.md, docs/adr/<file>.md). If an INDEX entry looks "
                "relevant but was not loaded, read it before answering. If the "
                "answer is not in the registry, say what you read — never invent.")
     return "\n".join(out) + "\n"
@@ -694,5 +723,5 @@ def ask(args: list[str], budget: Optional[int] = None) -> str:
     query = parse_query(args)
     if budget is None:
         budget = int(os.environ.get("OPEN_SDD_ASK_BUDGET", DEFAULT_BUDGET))
-    docs = load_docs(registry_root(), query.types)
+    docs = load_docs(registry_root(), query.types, repo_root())
     return render(select(query, docs, budget))

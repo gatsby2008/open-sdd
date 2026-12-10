@@ -74,7 +74,7 @@ Or drive it non-interactively through to the MR in one call:
 | Doc | Contents |
 |-----|----------|
 | **[docs/pipeline.md](docs/pipeline.md)** | Full flow diagram, per-command reference, companion doc/adr commands, cadence, context switching, and how to give good input |
-| **[docs/concepts.md](docs/concepts.md)** | Open Questions, gates, implementation cache, handoff, artifacts (`.specwork/` / `.opensdd/`), stack awareness & frontend support |
+| **[docs/concepts.md](docs/concepts.md)** | Open Questions, gates, implementation cache, handoff, artifacts (`.specwork/`), service rules (`.agents/rules/`), stack awareness & frontend support |
 | **[docs/setup.md](docs/setup.md)** | Per-project setup, one-time configuration (Jira, MR config, `check.sh`), full requirements, Windows/WSL2, troubleshooting, and repo structure |
 
 ---

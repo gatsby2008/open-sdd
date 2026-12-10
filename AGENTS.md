@@ -26,7 +26,7 @@
 | Path | Gitignored? | Contents |
 |------|-------------|----------|
 | `.specwork/` | **Yes** (enforced by `/sdd/start`) | Transient pipeline state: spec, plan, source, cache, escalations |
-| `.opensdd/` | **Yes** (appended by `/sdd/start`; deleted by `/sdd/close`) | Per-dev config: `service-rules.md`, synced from the team's committed `.claude/rules/*.md` |
+| `.agents/rules/` | **No** — committed | Service rules, shared by every agent. `lib/rules.sh` prints them in `/sdd/spec`, `/sdd/plan`, `/sdd/implement` and `/sdd/code-review`; `/sdd/close` promotes new ones there and never deletes them |
 
 ### Pipeline is artifact-driven (no state machine)
 
@@ -47,23 +47,27 @@ Each command independently checks preconditions:
 | `/sdd/mr` | `mr.sh` | Standalone — MR creation |
 | `/sdd/code-review` | `code-review.sh` | Standalone — quality + security review of your diff |
 | `/sdd/undo` | `undo.sh` | Standalone — discard reversibly (`--restore` to recover, `--hard --force` to purge) |
-| `/sdd/doc-catalog` | `doc-catalog.sh` | Scan project, generate `docs/service-info.md` |
-| `/sdd/doc-adr` | `doc-adr.sh` | Architecture Decision Record |
-| `/sdd/doc-spec` | `doc-spec.sh` | Store a feature spec in the central registry |
+| `/sdd/doc-catalog` | `doc-catalog.sh` | Scan project, store the service catalog (+ index of `docs/adr/`, `docs/specs/`) in the registry |
+| `/sdd/doc-adr` | `doc-adr.sh` | Architecture Decision Record in the repo's `docs/adr/` |
+| `/sdd/doc-spec` | `doc-spec.sh` | Archive a feature spec in the repo's `docs/specs/` |
 | `/sdd/doc-investigation` | `doc-investigation.sh` | Capture investigation as structured document |
-| `/sdd/doc-ask` | `doc-ask.sh` | One query across all registries (`engine/registry.py`) |
+| `/sdd/doc-ask` | `doc-ask.sh` | One query across the registry and this repo's ADRs and specs (`engine/registry.py`) |
 | `/sdd/doc-ingest` | `doc-ingest.sh` | Compile `raw/` into the `wiki/` layer of a two-layer vault (`engine/ingest.py`) |
 
 ### Registries
 
-All doc registries under `$OPEN_SDD_DOC_HOME/${OPEN_SDD_ROOT:-$HOME}/.opensdd/registry/`:
+Per-change documents live **in the service repo**, never in the registry:
 
-- `service-catalog/` — `/sdd/doc-catalog`
-- `adr-registry/` — `/sdd/doc-adr`
-- `spec-registry/` — `/sdd/doc-spec` or `/sdd/mr`
+- `docs/adr/` — `/sdd/doc-adr` (written, not committed: it goes in the user's commit)
+- `docs/specs/` — `/sdd/mr` (archived and committed into the MR) or `/sdd/doc-spec`
+
+Cross-service documents live under `$OPEN_SDD_DOC_HOME` (default `${OPEN_SDD_ROOT:-$HOME}/.opensdd/registry/`):
+
+- `service-catalog/` — `/sdd/doc-catalog`; each catalog ends with a **Decisions & Specs** index of the repo's `docs/adr/` and `docs/specs/` (one line each, with its path)
 - `investigation-registry/` — `/sdd/doc-investigation`
 
-Query all of them with `/sdd/doc-ask` (optional `type:` / `service:` filters). When the
+`/sdd/doc-ask` queries the registry plus the current repo's `docs/adr/` and `docs/specs/`
+(optional `type:` / `service:` filters). When the
 registry root is the `raw/` half of a two-layer vault (a `wiki/` sibling), `/sdd/doc-ingest`
 compiles it into the `wiki/` layer that `/sdd/doc-ask` follows via `[[backlinks]]`.
 

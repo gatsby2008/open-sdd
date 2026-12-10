@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# /sdd/doc-ask — one query over the four doc registries (catalogs, ADRs, specs,
-# investigations) under $OPEN_SDD_DOC_HOME. Prints an index of every doc, the
+# /sdd/doc-ask — one query over the catalogs and investigations under
+# $OPEN_SDD_DOC_HOME and this repo's ADRs and specs (docs/adr/, docs/specs/). Prints an index of every doc, the
 # best-matching docs (trimmed to their matching sections when large) up to a
 # budget, the other matches by path, and reading hints. The model answers from
 # that output, citing paths. Logic: engine/registry.py.

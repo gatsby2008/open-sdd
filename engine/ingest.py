@@ -27,8 +27,9 @@ from typing import Optional
 # projects commonly use AGENTS.md. Either is authoritative when present.
 SCHEMA_NAMES = ("CLAUDE.md", "AGENTS.md")
 
-# Templates are scaffolds, not knowledge — never compile them.
-SKIP_DIRS = ("templates",)
+# Never compiled: templates are scaffolds, not knowledge; ADRs and specs live in
+# each service repo, so copies left in the registry are stale.
+SKIP_DIRS = ("templates", "adr-registry", "spec-registry")
 
 # How many pending paths to print before summarising the rest.
 LIST_LIMIT = 40
@@ -44,7 +45,7 @@ def log_watermark(wiki: Path) -> str:
 
 
 def raw_docs(raw: Path) -> list[Path]:
-    """Every markdown file under raw/, excluding template scaffolds."""
+    """Every markdown file under raw/, excluding SKIP_DIRS."""
     out = []
     for path in raw.rglob("*.md"):
         if not path.is_file():

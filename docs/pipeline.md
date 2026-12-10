@@ -212,7 +212,7 @@ feedback).
 - `--tier <trivial|focused|standard|high-risk|auto> "<reason>"` forces the triage
   tier when the keyword classifier misjudged it (sticky; `auto` drops it). The
   override and its reason are recorded in the spec's `## Triage` section, so they
-  are published with the spec and outlive `/sdd/close`; nothing else in the spec
+  are archived with the spec and outlive `/sdd/close`; nothing else in the spec
   changes and the plan does not go stale. `/sdd/mr` shows it in the MR description
 
 ### /sdd/plan *(optional)*
@@ -319,14 +319,15 @@ feedback).
 ### /sdd/close [--promote '\<json\>' | --no-promote]
 
 - Refuses when `.specwork/` belongs to another branch
-- Warns (never blocks) when the spec was never published to
+- Warns (never blocks) when the spec was never archived in
   `docs/specs/<slug>-spec.md` — the spec and its test tags would be left without a record
 - First pass (interactive, spec present): prints the spec's Safe Constraints and
   resolved Open Questions and stops — nothing deleted — so the agent can propose
-  up to 4 durable rules; approved ones are appended to `.claude/rules/*.md` with a
+  up to 4 durable rules; approved ones are appended to `.agents/rules/*.md` with a
   provenance marker (existing lines are never edited)
-- **Reverts uncommitted changes** (`git restore .` + `git clean -fd`), then wipes
-  `.specwork/` and `.opensdd/` — run it after the MR is merged
+- **Reverts uncommitted changes** (`git restore` + `git clean -fd`, sparing `.agents/` and
+  agent-memory files such as `AGENTS.md`), then wipes `.specwork/` — run it after the MR
+  is merged
 - Offers branch cleanup: delete + switch, keep + switch, or stay
 
 ---
@@ -338,15 +339,23 @@ documentation and architecture decisions (registered via install.sh):
 
 | Command | What it does |
 |---------|--------------|
-| **`/sdd/doc-catalog`** | Scan the current service and store its catalog in the central registry (`$OPEN_SDD_DOC_HOME/service-catalog/`); `list` shows what is registered |
-| **`/sdd/doc-adr`** | Create an Architecture Decision Record and store it in the registry (`adr-registry/<service>/`); `list` shows them |
-| **`/sdd/doc-spec`** | Store a hand-written or standalone spec in the registry (`spec-registry/<service>/`) — `/sdd/mr` does it inside the pipeline |
+| **`/sdd/doc-catalog`** | Scan the current service and store its catalog in the central registry (`$OPEN_SDD_DOC_HOME/service-catalog/`), with Owns / Doesn't own and a Decisions & Specs index of the repo's `docs/adr/` and `docs/specs/`; `list` shows what is registered |
+| **`/sdd/doc-adr`** | Create an Architecture Decision Record in the repo's `docs/adr/` — you commit it with the change; `list` shows them |
+| **`/sdd/doc-spec`** | Archive a hand-written or standalone spec in the repo's `docs/specs/` — `/sdd/mr` does it inside the pipeline |
 | **`/sdd/doc-investigation`** | Capture the current investigation as a structured document (`investigation-registry/<service>/`) |
-| **`/sdd/doc-ask`** | Ask anything across the four registries — prints an index plus the best-matching docs within a budget; optional `type:` / `service:` filters |
+| **`/sdd/doc-ask`** | Ask anything across the registry (catalogs with their ADR and spec index, investigations) and this repo's ADRs and specs — prints an index plus the best-matching docs within a budget; optional `type:` / `service:` filters |
 | **`/sdd/doc-ingest`** | Compile `raw/` into a compiled `wiki/` layer (two-layer vault): typed pages with `[[backlinks]]`, kept indexes, log entry; `list` inspects, `session` distills the conversation |
 
-The `/sdd/mr` command will suggest running `/sdd/doc-adr open-questions` when the
-spec has resolved Open Questions worth preserving as ADRs.
+The `/sdd/mr` command archives the spec in `docs/specs/` inside the MR and prints two
+hints: `/sdd/doc-adr open-questions` when the spec has resolved Open Questions worth
+preserving as ADRs (they join the same MR), and `/sdd/doc-catalog` when the diff
+changes what the service catalog describes.
+
+**Why ADRs and specs stay in the repo:** they are reviewed in the MR that ships the
+change, versioned with its code (a revert takes them along), and readable by anyone
+who clones the repo. The registry keeps what no single repo can hold — the catalogs
+that map services to each other, each ending with a one-line-per-document index of
+that repo's ADRs and specs, and investigations that cross service boundaries.
 
 ---
 

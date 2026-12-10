@@ -2,6 +2,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/../lib/rules.sh"
 
 die() { echo "$*" >&2; exit 1; }
 
@@ -59,8 +60,8 @@ fi
 
 # ---- promote durable rules (interactive only) -------------------------------
 # The spec is about to be deleted. Before it goes, offer to promote what the
-# feature taught about the service into the team's rules (rules/ — neutral home,
-# with .claude/rules/ as legacy fallback), so the next pipeline starts with it.
+# feature taught about the service into the team's rules (.agents/rules/), so the
+# next pipeline starts with it.
 # Two passes: the first prints the candidates' source and stops (nothing
 # deleted); the agent asks the user and re-runs with --promote '<json>'
 # (approved rules) or --no-promote.
@@ -111,18 +112,13 @@ print("\n".join(resolved) if resolved else "(none)")
 PY
   echo ""
   echo "## Existing rules files"
-  RULES_HOME=""
-  if ls rules/*.md >/dev/null 2>&1; then
-    RULES_HOME="rules"
-  elif ls .claude/rules/*.md >/dev/null 2>&1; then
-    RULES_HOME=".claude/rules"
-  fi
-  if [ -n "$RULES_HOME" ]; then
-    for f in ${RULES_HOME}/*.md; do
+  RULE_FILES="$(rule_files)"
+  if [ -n "$RULE_FILES" ]; then
+    while IFS= read -r f; do
       echo "  $f: $(grep -E '^#{1,6} ' "$f" | sed -E 's/^#+ //' | paste -sd '|' - | sed 's/|/ | /g')"
-    done
+    done <<< "$RULE_FILES"
   else
-    echo "  (none — approved rules go to rules/service-rules.md)"
+    echo "  (none — approved rules go to $RULES_DIR/service-rules.md)"
   fi
   cat <<INSTRUCTIONS
 
@@ -133,17 +129,16 @@ diff, not the code — and:
    ownership/identity rules, idempotency or fallback contracts, the *why*
    behind a design choice. Drop ticket-only decisions, dates, rollout notes,
    and anything the rules files already state. Zero is a normal outcome.
-2. Choose a target per candidate: the rules/<topic>.md (or legacy
-   .claude/rules/<topic>.md) whose subject matches, and a section heading in
-   it. With no rules files, target rules/service-rules.md and one of: Business
-   Invariants, Fallback and Idempotency, Architecture Constraints, Historical
-   Constraints.
+2. Choose a target per candidate: the .agents/rules/<topic>.md whose subject
+   matches, and a section heading in it. With no rules files, target
+   .agents/rules/service-rules.md and one of: Business Invariants, Fallback and
+   Idempotency, Architecture Constraints, Historical Constraints.
 3. A candidate that contradicts an existing rule is NOT a write — ask the user
    which one holds. Existing rules are never edited, reworded, or removed.
 4. Ask the user once to approve each candidate (none pre-approved).
 5. Re-run /sdd/close with the approved ones (or --no-promote when none):
 
-     /sdd/close --promote '[{"file": "rules/<topic>.md", "section": "<section>", "rule": "<rule>"}]'
+     /sdd/close --promote '[{"file": ".agents/rules/<topic>.md", "section": "<section>", "rule": "<rule>"}]'
 
    The rules are appended with a provenance marker
    (\`- <rule> _(from spec ${RECORDED_SLUG}, <date>)_\`); the write is refused if
@@ -167,14 +162,17 @@ warn_unpublished_spec
 if ! PYTHONPATH="$SCRIPT_DIR/.." python3 -m engine.cli worktree-clean 2>/dev/null; then
   echo "Reverting all local changes..."
   # Preserve .gitignore modifications (start.sh may have added entries for
-  # .specwork/, .opensdd/, AGENTS.md, etc. to protect them from git clean).
+  # .specwork/ to protect it from git clean).
   GITIGNORE_SAVED=$(cat .gitignore 2>/dev/null || true)
-  # Revert all tracked files to committed state
-  git restore .
+  # Revert tracked files to their committed state — except what every agent
+  # shares (rules and agent memory): an uncommitted rule is knowledge, not
+  # leftover implementation.
+  git restore -- . ':(exclude).agents' \
+    ':(exclude)AGENTS.md' ':(exclude)CLAUDE.md' ':(exclude)GEMINI.md'
   # Re-apply .gitignore so pipeline entries are not lost
   [ -n "$GITIGNORE_SAVED" ] && printf '%s\n' "$GITIGNORE_SAVED" > .gitignore
   # Remove untracked implementation files, preserving non-pipeline configs
-  git clean -fd --exclude=.opencode --exclude=AGENTS.md --exclude=CLAUDE.md --exclude=GEMINI.md
+  git clean -fd --exclude=.opencode --exclude=/.agents --exclude=AGENTS.md --exclude=CLAUDE.md --exclude=GEMINI.md
   echo "Done."
   echo ""
 fi
@@ -187,7 +185,7 @@ if [ -n "$PROMOTE_JSON" ]; then
   echo ""
 fi
 
-# ---- delete pipeline artifacts (.specwork + .opensdd) -----------------------
+# ---- delete pipeline artifacts (.specwork) ----------------------------------
 
 if [ -d ".specwork" ]; then
   echo "Deleting .specwork/ ..."
@@ -198,13 +196,6 @@ if [ -d ".specwork" ]; then
   echo "Done."
   echo ""
 fi
-if [ -d ".opensdd" ]; then
-  echo "Deleting .opensdd/ ..."
-  rm -rf .opensdd/
-  echo "Done."
-  echo ""
-fi
-
 # ---- branch cleanup ---------------------------------------------------------
 
 # Switch to the parent branch, checking it out from origin if it only exists

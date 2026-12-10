@@ -53,6 +53,9 @@ Every command runs its script (`bash commands/<name>.sh`) first; the script prin
 the context and the instructions to follow. The notes below are what the script
 cannot enforce for you.
 
+A `SERVICE RULES` block in that output is the service's `.agents/rules/*.md`: hard
+constraints. When the work contradicts one, stop and ask — never bend or edit it.
+
 ### /sdd/start <ticket-or-text> [--input-file <path>]
 
 Initialize the pipeline and create/select a working branch. Use `--input-file
@@ -130,7 +133,7 @@ Implement the next focused change from the spec.
   `/sdd/spec --tier` wins over the automatic one, in both directions
 - Plan must not be stale (stored `spec_write_timestamp`, not filesystem mtime)
 
-1. Load spec + rules + cache. With a plan, its Target Files are the source of
+1. Load spec + printed service rules + cache. With a plan, its Target Files are the source of
    truth; without one, discover targets from the spec with targeted grep/find.
 2. Implement one focused change — read only required files.
 3. Create/update tests for every changed behavior; tag each test with the
@@ -183,11 +186,11 @@ Implement the next focused change from the spec.
 2. When a spec exists (interactive only), the first pass prints its Safe
    Constraints and resolved OQs and stops without deleting anything: propose at
    most 4 durable rules, ask the user, then re-run `/sdd/close --promote '<json>'`
-   (or `--no-promote`). Approved rules are appended to the shared rules (`rules/`,
-   legacy `.claude/rules/`) with a provenance marker, never editing existing lines.
-3. (Script) Reverts uncommitted changes, writes the approved rules, deletes
-   `.specwork/` and `.opensdd/`, then offers branch cleanup: delete + switch,
-   keep + switch, or stay.
+   (or `--no-promote`). Approved rules are appended to the shared rules
+   (`.agents/rules/`) with a provenance marker, never editing existing lines.
+3. (Script) Reverts uncommitted changes — except `.agents/` and agent-memory files —
+   writes the approved rules, deletes `.specwork/`, then offers branch cleanup:
+   delete + switch, keep + switch, or stay.
 
 ### Other commands
 

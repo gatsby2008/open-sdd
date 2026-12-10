@@ -26,7 +26,8 @@ The project's own toolchain (e.g., Java + Gradle for Spring Boot, Node.js + npm 
 2a. Ensures `.specwork/` is in `.gitignore` (appends or creates). Warns if any
     `.specwork/*` files are already tracked from a prior bad setup, with the
     exact `git rm --cached` command to untrack them.
-3. Loads rules from `templates/rules.md` + `.opensdd/service-rules.md`, writes `rules.json`
+3. Loads rules from `templates/rules.md` + `.agents/rules/*.md`, writes `rules.json`. Warns when
+   rules exist only in `rules/` or `.claude/rules/`, which the pipeline does not read
 4. Initializes `implementation-cache.json` with empty arrays
 5. Writes `state.json` with: branch, slug, id, ticket, input_type,
    spec_write_timestamp (current epoch seconds), base_branch.
@@ -152,7 +153,7 @@ Commit discipline: one logical change per commit. Examples:
 
 - **The spec is the record.** Triage appends a `## Triage` section to the spec
   with the forced tier, the reason, and the automatic tier and its reason. `/sdd/mr`
-  publishes the spec to `docs/specs/`, so "why did this skip the plan?" still has
+  archives the spec in `docs/specs/`, so "why did this skip the plan?" still has
   an answer after `/sdd/close` wipes `.specwork/`. `path.json` mirrors it under
   `override` (`tier`, `reason`, `auto_tier`, `auto_reason`) for the gates.
 
@@ -469,11 +470,11 @@ Questions worth preserving, recommend `/sdd/doc-adr open-questions`.
 
 | Command | Script | What it does |
 |---------|--------|--------------|
-| `/sdd/doc-catalog` | `doc-catalog.sh` | Scan the codebase and store the service catalog in the registry (`list` to inspect) |
-| `/sdd/doc-adr` | `doc-adr.sh` | Create an Architecture Decision Record and store it in the registry (`list` to inspect) |
-| `/sdd/doc-spec` | `doc-spec.sh` | Store a feature spec in the central spec registry (`list` to inspect) |
+| `/sdd/doc-catalog` | `doc-catalog.sh` | Scan the codebase and store the service catalog in the registry, with Owns / Doesn't own and an index of `docs/adr/` and `docs/specs/` (`list` to inspect) |
+| `/sdd/doc-adr` | `doc-adr.sh` | Create an Architecture Decision Record in the repo's `docs/adr/`, not committed (`list` to inspect) |
+| `/sdd/doc-spec` | `doc-spec.sh` | Archive a feature spec in the repo's `docs/specs/`, not committed (`list` to inspect) |
 | `/sdd/doc-investigation` | `doc-investigation.sh` | Capture the current investigation as a structured document (`list` to inspect) |
-| `/sdd/doc-ask` | `doc-ask.sh` | One query across catalogs, ADRs, specs and investigations: index + best-matching docs within a budget (`OPEN_SDD_ASK_BUDGET`). Optional `type:` / `service:` |
+| `/sdd/doc-ask` | `doc-ask.sh` | One query across catalogs (with their ADR and spec index) and investigations: index + best-matching docs within a budget (`OPEN_SDD_ASK_BUDGET`). Optional `type:` / `service:` |
 | `/sdd/doc-ingest` | `doc-ingest.sh` | Compile `raw/` into the `wiki/` layer (two-layer vault only): typed pages with `[[backlinks]]`, indexes, log entry. `list` to inspect, `session` to distill the conversation |
 
 ## Stack detection

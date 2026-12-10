@@ -11,8 +11,9 @@ In each consumer project where you want to use the pipeline:
 
 1. Install open-sdd globally (see [Install](../README.md#install) in the README).
 2. *(Recommended)* Run `/init` inside the project so opencode creates a project-level `AGENTS.md` with build commands, architecture, and conventions.
+3. *(Recommended)* Write the service's rules in `.agents/rules/` (see [Service rules](#service-rules-optional-but-recommended)).
 
-The first `/sdd/start` auto-bootstraps `.opensdd/service-rules.md` in the project.
+`/sdd/start` only adds `.specwork/` to the project's `.gitignore`.
 
 > **How instructions are loaded.** opencode loads **two separate sources** without conflict:
 > - **Global instructions** (`~/.config/opencode/instructions/sdd-pipeline.md`) — installed by `install.sh` with the SDD pipeline rules and command mappings. Referenced from `opencode.json` via the `instructions` field.
@@ -40,17 +41,13 @@ Without Jira credentials, `/sdd/start` falls back to free-text input.
 
 `.specwork/` is **transient runtime state** — spec drafts, plan, cache, escalation
 log — and must never be committed. The permanent artifacts are the commits, the
-published spec (`docs/specs/<slug>-spec.md`, if `/sdd/mr` publishes it), and any
-ADRs.
+archived spec (`docs/specs/<slug>-spec.md`, which `/sdd/mr` archives), and any
+ADRs (`docs/adr/`).
 
 `/sdd/start` enforces this automatically: on first run in a project it appends
 `.specwork/` to `.gitignore` (or creates `.gitignore` if missing). If files were
 already tracked from a prior setup, it warns with the exact `git rm --cached`
 command to untrack them.
-
-`.opensdd/` (personal pipeline config — `service-rules.md`) is gitignored too: `/sdd/start`
-appends it to `.gitignore` and syncs it from the team's committed `.claude/rules/*.md`,
-and `/sdd/close` deletes it. Shared rules belong in `.claude/rules/`.
 
 ### Validation script (`commands/check.sh`)
 
@@ -123,19 +120,45 @@ repair loop still runs, with the diff guard only.
 
 ### Service rules (optional but recommended)
 
-Copy `templates/service-rules.md` to `.opensdd/service-rules.md` and
-document service-level invariants: business rules, fallback behavior,
-architecture constraints, historical guarantees.
+Write the service's invariants in `.agents/rules/*.md` and commit them: business rules,
+fallback behavior, architecture constraints, historical guarantees. One file per topic;
+`templates/service-rules.md` is a starting point:
 
-`/sdd/start` reads both `rules.md` (open-sdd global rules) and
-`.opensdd/service-rules.md` (per-project invariants) and compiles them
-into `.specwork/_state/<slug>-rules.json`.
+```bash
+mkdir -p .agents/rules
+cp "$OPEN_SDD_ROOT/templates/service-rules.md" .agents/rules/service-rules.md
+```
+
+**Inside the pipeline every agent gets them.** `/sdd/spec`, `/sdd/plan`, `/sdd/implement`
+and `/sdd/code-review` print the rules, so nothing depends on which directories an agent
+reads by itself. `/sdd/close` appends the rules you approve, and never deletes any.
+`README.md` and files starting with `_` are skipped.
+
+**Outside the pipeline it depends on the agent:** Claude Code and OpenCode, for instance,
+do not read `.agents/rules/` on their own. The global `AGENTS.md` that `install.sh` writes tells the
+agent to read it; to load the rules automatically instead:
+
+| Agent | One-time setup |
+|---|---|
+| OpenCode | Nothing extra — the global `AGENTS.md` tells it to read them. Optionally add `.agents/rules/*.md` to `instructions` in the project's `opencode.json` (project-relative; not the global config) |
+| Claude Code | In each repo: `mkdir -p .claude && ln -s ../.agents/rules .claude/rules` |
+| Others | A line in the repo's `AGENTS.md`: "Read `.agents/rules/*.md` before changing behavior" |
+
+**Rules already in `rules/` or `.claude/rules/`?** The pipeline does not read those
+directories; `/sdd/start` says so when it finds them. Move them, then add the Claude Code
+link above if the team uses it:
+
+```bash
+mkdir -p .agents && git mv .claude/rules .agents/rules
+```
 
 ### Doc registry (optional)
 
 open-sdd bundles doc commands (`/sdd/doc-catalog`, `/sdd/doc-adr`, `/sdd/doc-spec`,
-`/sdd/doc-investigation`, plus `/sdd/doc-ask` to query them all) that store and query a
-central registry of service catalogs, ADRs, specs and investigations. When that
+`/sdd/doc-investigation`, plus `/sdd/doc-ask` to query them all). ADRs (`docs/adr/`) and
+specs (`docs/specs/`) live in each service repo, so they are reviewed in the MR and
+versioned with the code. The central registry holds service catalogs — each with a
+Decisions & Specs index of its repo's ADRs and specs — and investigations. When that
 registry is the `raw/` half of a two-layer vault (a `wiki/` sibling of `raw/`),
 `/sdd/doc-ingest` compiles it into the interconnected `wiki/` layer that `/sdd/doc-ask`
 reads. The registry location is controlled by:
@@ -305,8 +328,8 @@ open-sdd/
 │   ├── gates.sh                     # Validation gates
 │   ├── jira.sh                      # Jira REST client via curl
 │   ├── non_interactive.sh          # SDD_NON_INTERACTIVE helpers
-│   ├── service-name.sh             # Service-name resolution
-│   └── spec-publish.sh             # Spec-registry publish helper
+│   ├── rules.sh                    # Service rules printer (print_service_rules)
+│   └── service-name.sh             # Service-name resolution
 ├── commands/                        # 28 scripts (26 user-facing commands + internal helpers)
 │   ├── auto.sh
 │   ├── check.sh                     # Validation-gate runner (internal helper)
@@ -338,7 +361,7 @@ open-sdd/
 │   └── doc-ingest.sh
 ├── templates/
 │   ├── rules.md                     # Global pipeline rules (compiled at /sdd/start)
-│   ├── service-rules.md             # Per-project invariants (copy to .opensdd/)
+│   ├── service-rules.md             # Per-project invariants (copy to .agents/rules/)
 │   ├── rules.json                   # Rules schema template
 │   ├── spec.md                      # Spec scaffold template
 │   ├── pipeline-reference.md        # Global SDD instructions (installed to opencode)

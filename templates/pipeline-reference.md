@@ -5,8 +5,9 @@ SDD pipeline is at `$OPEN_SDD_ROOT`.
 Load `$OPEN_SDD_ROOT/agent/PIPELINE.md` for the full
 pipeline protocol (gates, spec template, stack detection, OQ rules).
 
-If `.opensdd/service-rules.md` exists, load it for project-specific
-invariants (business rules, fallback behavior, architecture constraints).
+If `.agents/rules/*.md` exist, they are the project-specific invariants
+(business rules, fallback behavior, architecture constraints). Pipeline commands
+print them; outside the pipeline, read them before changing behavior.
 
 ## Core Rules
 
@@ -54,7 +55,7 @@ Do not create for:
 
 ## State
 
-- Service invariants: `.opensdd/service-rules.md`
+- Service invariants: `.agents/rules/`
 - Feature state: `.specwork/`
 - Prefer `.specwork/_state/*.json`
 
@@ -112,7 +113,7 @@ Do not create for:
 | `/sdd/doc-spec <path>` | `bash $OPEN_SDD_ROOT/commands/doc-spec.sh <path>` |
 | `/sdd/doc-spec list` | `bash $OPEN_SDD_ROOT/commands/doc-spec.sh list` |
 | `/sdd/doc-investigation` | `bash $OPEN_SDD_ROOT/commands/doc-investigation.sh` |
-| `/sdd/doc-ask <question>` | `bash $OPEN_SDD_ROOT/commands/doc-ask.sh "<question>"` — one query over catalogs, ADRs, specs and investigations; omit `type:` unless the question is clearly about one registry |
+| `/sdd/doc-ask <question>` | `bash $OPEN_SDD_ROOT/commands/doc-ask.sh "<question>"` — one query over catalogs (with their index of each repo's ADRs and specs) and investigations; omit `type:` unless the question is clearly about one registry |
 | `/sdd/doc-ingest [path\|session]` | `bash $OPEN_SDD_ROOT/commands/doc-ingest.sh` — compile `raw/` into the `wiki/` layer when the registry root is a two-layer vault (`wiki/` sibling of `raw/`); no argument compiles what changed since the last log entry, `list` inspects |
 
 All commands run from the root of the current project.

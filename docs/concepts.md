@@ -113,15 +113,16 @@ executor doesn't repeat failed attempts. This is what makes
 | `_handoff/<slug>-execution-pack.md` | Handoff contract (optional) |
 | `_handoff/<slug>-execution-pack.json` | Handoff metadata (optional) |
 
-### Per-project config (`.opensdd/`, committed)
+### Per-project rules (`.agents/rules/`, committed)
 
 | Path | Description |
 |------|-------------|
-| `.opensdd/service-rules.md` | Service-level invariants |
+| `.agents/rules/*.md` | Service-level invariants, one file per topic, shared by every agent |
 
 > `.specwork/` is **transient runtime state** and must never be committed —
-> `/sdd/start` enforces this by appending it to `.gitignore` on first run. `.opensdd/`
-> (the per-project config) **is** committed.
+> `/sdd/start` enforces this by appending it to `.gitignore` on first run.
+> `.agents/rules/` **is** committed: the pipeline prints it in every step that decides
+> something, so the rules reach any agent and any model.
 
 ### A spec is a change contract, not living documentation
 
@@ -129,11 +130,14 @@ executor doesn't repeat failed attempts. This is what makes
 feature and frozen when the MR merges. It is never updated by later features, so
 it is not "the current spec of capability X". What outlives the feature:
 
-- **Durable invariants** → the shared rules (`rules/*.md`, legacy
-  `.claude/rules/*.md`), promoted by `/sdd/close`. These are what every later
+- **Durable invariants** → the shared rules (`.agents/rules/*.md`),
+  promoted by `/sdd/close`. These are what every later
   pipeline reads.
-- **History** → `docs/specs/<slug>-spec.md` and the spec registry, published by
-  `/sdd/mr`. Query it with `/sdd/doc-ask type:spec`.
+- **History** → `docs/specs/<slug>-spec.md`, archived by `/sdd/mr`, with the change's
+  intent in `## Why` and `## Success Criteria`. Other services find it through the
+  catalog's Decisions & Specs index (`/sdd/doc-ask`).
+- **What the service is today** → the service catalog (`/sdd/doc-catalog`), the
+  living description that later changes refresh; the code remains the final word.
 
 Behavior ids (`B1`, `B2`, …) are unique only within one spec, so tests tag them
 with the slug — `spec: <slug>#B2` — and the tag still resolves to

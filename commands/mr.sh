@@ -240,6 +240,11 @@ desc_match = re.search(r"(?ms)^## Description\s*\n+(.*?)(?=\n## |\Z)", spec)
 description = desc_match.group(1).strip() if desc_match else ""
 if len(description) > 500:
     description = description[:500] + "..."
+# The ## Why section of the spec is the intent of the change: show it to the reviewer.
+why_match = re.search(r"(?ms)^## Why\s*\n+(.*?)(?=\n## |\Z)", spec)
+why = why_match.group(1).strip() if why_match else ""
+if why:
+    description = (description + "\n\n**Why**\n\n" + why).strip()
 if mr_notes:
     description = (description + "\n\n" + mr_notes).strip()
 
@@ -285,8 +290,11 @@ fi
 # ---- publish spec to docs/specs/ (in-repo, pipeline mode only) --------------
 # Snapshot the final spec into the repo and commit it BEFORE push, so it lands
 # inside the MR diff and history. Standalone-safe (skips when no .specwork spec)
-# and idempotent (only commits when the file is new or changed). Independent of
-# and complementary to the external spec-registry publish below — both run.
+# and idempotent (only commits when the file is new or changed). docs/specs/ is
+# the spec's only home: the docs-registry keeps no copy, and other services find
+# it through the Decisions & Specs index /sdd/doc-catalog builds (see the catalog
+# hint below). Its ## Why is what keeps the reason for the change after
+# /sdd/close wipes .specwork/.
 
 if [ -n "${SPEC_FILE:-}" ] && [ -f "$SPEC_FILE" ]; then
   mkdir -p docs/specs
@@ -403,23 +411,6 @@ fi
 
 rm -f "$MR_BODY_FILE"
 
-# ---- publish spec to central registry (pipeline mode only) ------------------
-# Inlined from the removed lib/spec-publish.sh (merged into doc-spec).
-
-if [ -n "${SPEC_FILE:-}" ] && [ -f "$SPEC_FILE" ]; then
-  . "$LIB_DIR/service-name.sh"
-  REGISTRY="${OPEN_SDD_DOC_HOME:-${OPEN_SDD_ROOT:-$HOME}/.opensdd/registry}/spec-registry"
-  SERVICE="$(resolve_service_name)"
-  DEST="$REGISTRY/$SERVICE"
-  mkdir -p "$DEST"
-  if [ -f "$DEST/$(basename "$SPEC_FILE")" ]; then
-    echo "  Spec already exists at $DEST/$(basename "$SPEC_FILE") — skipping publish."
-  else
-    cp "$SPEC_FILE" "$DEST/$(basename "$SPEC_FILE")"
-    echo "  Spec published -> $DEST/$(basename "$SPEC_FILE")"
-  fi
-fi || true
-
 # ---- update state.json with MR URL (pipeline mode only) ---------------------
 
 if [ -f "$STATE_FILE" ]; then
@@ -443,8 +434,26 @@ if [ -f "$SPEC_FILE" ]; then
     echo ""
     echo "Tip: this spec had Open Questions resolved during planning."
     echo "Consider running: /sdd/doc-adr open-questions"
-    echo "to capture those decisions as ADRs in the central registry before the MR is merged."
+    echo "to capture those decisions as ADRs in docs/adr/, then commit and push:"
+    echo "they join this MR before it merges."
   fi
+fi
+
+# ---- catalog hint ---------------------------------------------------------------
+# The catalog is the living description of the service; the per-change docs say
+# what changed and why. When the diff touches what the catalog describes, remind
+# the user to refresh it after the merge (it should describe merged code). A
+# heuristic: a miss only means no hint, never a failure.
+
+RANGE="origin/${TARGET_BRANCH}...HEAD"
+CHANGED="$(git diff --name-only "$RANGE" 2>/dev/null || true)"
+if printf '%s\n' "$CHANGED" | grep -qE '^docs/(adr|specs)/|(^|/)application[^/]*\.(ya?ml|properties)$' \
+   || git diff "$RANGE" -- '*.java' '*.kt' 2>/dev/null \
+      | grep -qE '^[+-].*(@(Get|Post|Put|Patch|Delete|Request)Mapping|@SqsListener|@FeignClient|@Scheduled|SnsTemplate|PublishRequest|SnsClient)'; then
+  echo ""
+  echo "Tip: this MR changes what the service catalog describes (endpoints, events,"
+  echo "integrations, ADRs or specs). Once it merges, run /sdd/doc-catalog on the target"
+  echo "branch so other services see the change through /sdd/doc-ask."
 fi
 
 echo ""

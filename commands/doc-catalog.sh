@@ -149,6 +149,54 @@ if [ "$STACK" = "frontend" ]; then
   done
 fi
 
+# ---- Decisions & Specs index (both stacks) ----------------------------------
+# ADRs and specs live in the repo (docs/adr/, docs/specs/). The catalog keeps
+# only an index of them — one line each, with its path — so /sdd/doc-ask can tell
+# another service a decision exists and where to read it, without a copy that drifts.
+
+echo ""
+echo "=== DECISIONS & SPECS ==="
+REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+# Credentials never leave the repo: drop anything between :// and @.
+REPO_URL="$(git remote get-url origin 2>/dev/null | sed -E 's#://[^/@]+@#://#' || true)"
+echo "Repo: ${REPO_URL:-(no origin remote)}"
+python3 - "$REPO_ROOT" <<'PY'
+import re, sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+
+def section(text, heading):
+    m = re.search(rf"(?ms)^## {re.escape(heading)}\b[^\n]*\n(.*?)(?=^## |\Z)", text)
+    return m.group(1).strip() if m else ""
+
+def first_sentence(text):
+    text = re.sub(r"\s+", " ", re.sub(r"^[-*]\s*|\*\*[^*]+\*\*:?\s*", "", text, flags=re.M)).strip()
+    m = re.match(r"(.+?[.!?])(\s|$)", text)
+    return (m.group(1) if m else text)[:200]
+
+rows = []
+for f in sorted((root / "docs/adr").glob("*-ADR-[0-9][0-9][0-9]-*.md")):
+    text = f.read_text(encoding="utf-8", errors="replace")
+    h1 = re.search(r"(?m)^# ADR-\d+:\s*(.+)$", text)
+    status = section(text, "Status").splitlines()
+    rows.append(("ADR", f.relative_to(root), h1.group(1).strip() if h1 else f.stem,
+                 status[0].strip() if status else "?", first_sentence(section(text, "Decision"))))
+for f in sorted((root / "docs/specs").glob("*-spec.md")):
+    text = f.read_text(encoding="utf-8", errors="replace")
+    h1 = re.search(r"(?m)^# (.+)$", text)
+    title = re.sub(r"^\S+\s+—\s+", "", h1.group(1).strip()) if h1 else f.stem
+    why = section(text, "Why")
+    problem = re.search(r"(?m)\*\*Problem\*\*:?\s*(.+)$", why)
+    gist = problem.group(1) if problem else (why or section(text, "Summary"))
+    rows.append(("Spec", f.relative_to(root), title, "—", first_sentence(gist)))
+
+if not rows:
+    print("No ADRs or specs in docs/adr/ or docs/specs/ yet.")
+for kind, path, title, status, line in rows:
+    print(f"{kind} | {path} | {title} | {status} | {line}")
+PY
+
 echo ""
 echo "---"
 echo "Instructions:"
@@ -162,6 +210,26 @@ if [ -n "$VERIFIED_AT" ]; then
 fi
 echo "   If a catalog already exists at the destination below, merge changes"
 echo "   preserving any <!-- manual --> sections."
+echo ""
+echo "   Overview: after the one-paragraph description, add two lines, each marked [INFERRED]:"
+echo "     **Owns**: the business capabilities and data this service is the source of truth for"
+echo "     **Doesn't own**: what it leaves to other services, naming them"
+echo "   Infer them from the entities it persists and the events it publishes (owns), and"
+echo "   from its Feign calls and consumed events (doesn't own). State what it is responsible"
+echo "   for today — never an invented reason it exists. If the existing catalog already has"
+echo "   them marked <!-- manual -->, keep them as they are. Otherwise, after writing, tell"
+echo "   the user once: confirm them with the team, then mark them <!-- manual -->."
+echo ""
+echo "   Last section, always rebuilt from the DECISIONS & SPECS block above (never merged"
+echo "   with old rows):"
+echo "     ## Decisions & Specs"
+echo "     Repo: \`<the Repo line above>\` · full text in the repo's docs/adr/ and docs/specs/"
+echo "     (this registry keeps only this index)"
+echo "     | Kind | File | Title | Status | In one line |"
+echo "   One row per line of the block, in its order. Keep each one-liner to one line and"
+echo "   rephrase it if it names a customer, a person or data values: the registry is"
+echo "   shared. No rows → the single line from the block. Never copy more of the ADRs"
+echo "   or specs than that line."
 echo ""
 echo "2. Write it STRAIGHT to the registry — no copy in the repo, no confirmation prompt:"
 echo "   mkdir -p \"$REGISTRY\""

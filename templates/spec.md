@@ -4,6 +4,12 @@
 
 One-sentence description of what this feature does.
 
+## Why
+
+- **Problem**: what hurts today and for whom, in business terms — summarized from the
+  ticket, never pasted from it.
+- **Expected outcome**: what changes for them once this ships.
+
 ## Scope
 
 ### In scope
@@ -21,6 +27,10 @@ One-sentence description of what this feature does.
 
 For UI features: describe visual states (loading, empty, error, success),
 user interactions, and responsive behavior.
+
+## Success Criteria
+
+- How the business knows the problem is solved — not the Behaviors restated.
 
 ## UI / Component Breakdown
 

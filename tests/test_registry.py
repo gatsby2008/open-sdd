@@ -26,21 +26,27 @@ FIXTURE = {
     "service-catalog/docs/leads-service/decisions.md":
         "# Leads decisions\n\nNotes about batching.\n",
     "service-catalog/.hidden/skip.md": "# hidden\nLeadCreated\n",
-    # ADRs
-    "adr-registry/leads-service/PROJ-1-ADR-001-sns-fanout.md":
+}
+
+# the repo the question is asked from: its ADRs and specs
+REPO_FIXTURE = {
+    "docs/adr/PROJ-1-ADR-001-sns-fanout.md":
         "---\ntitle: SNS fan-out for lead events\ndate: 2026-05-01\n---\n"
         "# ADR-001\n## Context\nLeadCreated had to reach many consumers.\n"
         "## Decision\nPublish via SNS fan-out.\n",
-    "adr-registry/consent-service/PROJ-2-ADR-001-retries.md":
+    "docs/adr/PROJ-2-ADR-002-retries.md":
         "---\ntitle: Retry consent sends with backoff\ndate: 2026-07-01\n---\n"
         "## Decision\nExponential backoff for retries.\n",
     # specs: only *-spec.md count
-    "spec-registry/leads-service/proj-3-spec.md":
+    "docs/specs/proj-3-spec.md":
         "# Dedupe\n## Behavior\nSkip dedupe when applicationId is null.\n"
         "## Open Questions\n- [x] **#1** Old — resolved: yes\n- [ ] **#2** Who owns the TTL?\n",
-    "spec-registry/consent-service/proj-4-spec.md":
+    "docs/specs/proj-4-spec.md":
         "# Consent\n## Open Questions\n- [x] **#1** Done — resolved: ok\n",
-    "spec-registry/consent-service/notes.md": "# not a spec\n",
+    "docs/specs/notes.md": "# not a spec\n",
+}
+
+FIXTURE |= {
     # investigations, deliberately written newest-first on disk
     "investigation-registry/report-service/2026-08-01-reporttoken-again.md":
         "---\ntitle: ReportToken reused again\ndate: 2026-08-01\ntype: bug\n---\nReportToken reuse.\n",
@@ -54,12 +60,18 @@ class RegistryCase(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.root = Path(self._tmp.name) / "raw"
-        for rel, content in FIXTURE.items():
-            p = self.root / rel
-            p.parent.mkdir(parents=True, exist_ok=True)
-            p.write_text(content)
+        self.repo = Path(self._tmp.name) / "leads-service"
+        for home, files in ((self.root, FIXTURE), (self.repo, REPO_FIXTURE)):
+            for rel, content in files.items():
+                p = home / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(content)
         self._env = mock.patch.dict(os.environ, {"OPEN_SDD_DOC_HOME": str(self.root)})
         self._env.start()
+        for name, value in (("repo_root", self.repo), ("repo_service", "leads-service")):
+            patch = mock.patch.object(registry, name, return_value=value)
+            patch.start()
+            self.addCleanup(patch.stop)
 
     def tearDown(self):
         self._env.stop()
@@ -67,13 +79,13 @@ class RegistryCase(unittest.TestCase):
 
     def run_select(self, question, budget=4_000):
         q = parse_query([question])
-        return select(q, load_docs(self.root, q.types), budget)
+        return select(q, load_docs(self.root, q.types, self.repo), budget)
 
 
 class TestParseQuery(unittest.TestCase):
     def test_no_filters_means_all_registries(self):
         q = parse_query(["who consumes LeadCreated?"])
-        self.assertEqual(q.types, list(registry.REGISTRIES))
+        self.assertEqual(q.types, list(registry.SOURCES))
         self.assertFalse(q.explicit_types)
         self.assertIsNone(q.service)
 
@@ -91,7 +103,7 @@ class TestParseQuery(unittest.TestCase):
 
     def test_unknown_type_warns_and_is_ignored(self):
         q = parse_query(["type:arch what"])
-        self.assertEqual(q.types, list(registry.REGISTRIES))
+        self.assertEqual(q.types, list(registry.SOURCES))
         self.assertTrue(any("arch" in w for w in q.warnings))
 
     def test_service_filter(self):
@@ -150,18 +162,39 @@ class TestStemming(unittest.TestCase):
 
 class TestLoadDocs(RegistryCase):
     def test_layout_service_title_date(self):
-        docs = {d.rel: d for d in load_docs(self.root, list(registry.REGISTRIES))}
+        docs = {d.rel: d for d in load_docs(self.root, list(registry.SOURCES), self.repo)}
         self.assertNotIn("service-catalog/.hidden/skip.md", docs)
         self.assertNotIn("investigation-registry/templates/ignored.md", docs)
-        self.assertNotIn("spec-registry/consent-service/notes.md", docs)
+        self.assertNotIn("docs/specs/notes.md", docs)
         self.assertEqual(docs["service-catalog/leads-service.md"].service, "leads-service")
         self.assertEqual(docs["service-catalog/leads-service.md"].title, "leads-service")
         self.assertEqual(docs["service-catalog/leads-service.md"].date, "2026-06-07")
         self.assertEqual(docs["service-catalog/docs/leads-service/decisions.md"].service,
                          "leads-service")
-        adr = docs["adr-registry/leads-service/PROJ-1-ADR-001-sns-fanout.md"]
+        adr = docs["docs/adr/PROJ-1-ADR-001-sns-fanout.md"]
         self.assertEqual((adr.service, adr.title, adr.date),
                          ("leads-service", "SNS fan-out for lead events", "2026-05-01"))
+
+
+    def test_registry_copies_of_adrs_and_specs_are_ignored(self):
+        stale = self.root / "adr-registry" / "leads-service" / "OLD-ADR-009-x.md"
+        stale.parent.mkdir(parents=True)
+        stale.write_text("# ADR-009\nLeadCreated\n")
+        docs = load_docs(self.root, list(registry.SOURCES), self.repo)
+        self.assertNotIn("OLD-ADR-009-x.md", [d.path.name for d in docs])
+
+    def test_outside_a_repo_only_the_registry_is_read(self):
+        kinds = {d.kind for d in load_docs(self.root, list(registry.SOURCES))}
+        self.assertEqual(kinds, {"catalog", "investigation"})
+
+
+class TestRepoLookup(unittest.TestCase):
+    def test_service_name_comes_from_the_repo(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            res = Path(tmp) / "src/main/resources"
+            res.mkdir(parents=True)
+            (res / "application.yml").write_text("spring:\n  application:\n    name: Leads-Service\n")
+            self.assertEqual(registry.repo_service(Path(tmp)), "leads-service")
 
 
 class TestSelect(RegistryCase):
@@ -174,7 +207,7 @@ class TestSelect(RegistryCase):
         for rel in ("service-catalog/marketing-service.md",
                     "service-catalog/consent-service.md"):
             self.assertIn(rel, self.loaded(res))
-        self.assertNotIn("adr-registry/consent-service/PROJ-2-ADR-001-retries.md",
+        self.assertNotIn("docs/adr/PROJ-2-ADR-002-retries.md",
                          self.loaded(res))
 
     def test_named_service_boosts_but_does_not_filter(self):
@@ -183,7 +216,7 @@ class TestSelect(RegistryCase):
 
     def test_explicit_service_filters(self):
         q = parse_query(["service:consent-service retries"])
-        res = select(q, load_docs(self.root, q.types), 100_000)
+        res = select(q, load_docs(self.root, q.types, self.repo), 100_000)
         self.assertTrue(res.scope)
         self.assertTrue(all(d.service == "consent-service" for d in res.scope))
 
@@ -201,7 +234,7 @@ class TestSelect(RegistryCase):
 
     def test_whole_scope_fits_loads_everything(self):
         q = parse_query(["type:adr anything"])
-        res = select(q, load_docs(self.root, q.types), 100_000)
+        res = select(q, load_docs(self.root, q.types, self.repo), 100_000)
         self.assertEqual(res.mode, "all")
         self.assertEqual(len(res.loaded), 2)
 
@@ -213,7 +246,7 @@ class TestSelect(RegistryCase):
     def test_open_questions_filter(self):
         res = self.run_select("which specs have open questions?")
         self.assertEqual(res.mode, "open-questions")
-        self.assertEqual(self.loaded(res), ["spec-registry/leads-service/proj-3-spec.md"])
+        self.assertEqual(self.loaded(res), ["docs/specs/proj-3-spec.md"])
         body = res.loaded[0][1]
         self.assertIn("**#2** Who owns the TTL?", body)
         self.assertNotIn("**#1**", body)
@@ -228,7 +261,7 @@ class TestRender(RegistryCase):
     def test_index_always_and_citation_instruction(self):
         out = ask(["rate limiting gateway"], budget=4_000)
         self.assertIn("INDEX", out)
-        self.assertIn("adr-registry/leads-service/PROJ-1-ADR-001-sns-fanout.md", out)
+        self.assertIn("docs/adr/PROJ-1-ADR-001-sns-fanout.md", out)
         self.assertIn("never invent", out)
         self.assertIn("none — no document matched", out)
 
@@ -253,7 +286,8 @@ class TestRender(RegistryCase):
 
     def test_empty_registry(self):
         with tempfile.TemporaryDirectory() as empty, \
-                mock.patch.dict(os.environ, {"OPEN_SDD_DOC_HOME": empty}):
+                mock.patch.dict(os.environ, {"OPEN_SDD_DOC_HOME": empty}), \
+                mock.patch.object(registry, "repo_root", return_value=None):
             out = ask(["anything"])
         self.assertIn("No documents found", out)
         self.assertIn("/sdd/doc-catalog", out)
@@ -277,7 +311,7 @@ class TestWiki(RegistryCase):
 
     def test_stale_wiki_warns(self):
         self.write_log("2000-01-01")
-        self.assertIn("The wiki is behind: 10 raw doc(s)", ask(["LeadCreated"], budget=4_000))
+        self.assertIn("The wiki is behind: 6 raw doc(s)", ask(["LeadCreated"], budget=4_000))
 
     def test_wiki_without_log_is_never_ingested(self):
         (self.root.parent / "wiki").mkdir()

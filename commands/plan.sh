@@ -8,6 +8,7 @@ ENGINE_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 engine() { PYTHONPATH="$ENGINE_ROOT" python3 -m engine.cli "$@"; }
 
 source "$LIB_DIR/gates.sh"
+source "$LIB_DIR/rules.sh"
 
 # ---- state ------------------------------------------------------------------
 
@@ -573,6 +574,9 @@ echo "Cache updated."
 
 # ---- step 10: print summary -------------------------------------------------
 
+RULE_HINT=""
+[ -n "$(rule_files)" ] && RULE_HINT=" against the service rules above"
+
 PRIMARY_COUNT=0
 INFRA_COUNT=0
 MOCK_COUNT=0
@@ -589,6 +593,7 @@ for entry in "${TARGET_FILES[@]+"${TARGET_FILES[@]}"}"; do
 done
 
 echo ""
+print_service_rules
 echo "============================================================"
 echo "Plan created."
 echo "  Plan:         $PLAN_FILE"
@@ -609,6 +614,6 @@ fi
 
 echo ""
 echo "Next:"
-echo "  Review the plan, then run:"
+echo "  Review the plan${RULE_HINT}, then run:"
 echo "    /sdd/implement"
 echo "============================================================"

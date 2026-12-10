@@ -5,6 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LIB_DIR="$SCRIPT_DIR/../lib"
 
 source "$LIB_DIR/gates.sh"
+source "$LIB_DIR/rules.sh"
 
 # ---- helpers ----------------------------------------------------------------
 
@@ -403,6 +404,8 @@ if [ -n "$PACK_HINTS" ]; then
   echo "Do NOT load them into this review session."
   echo ""
 fi
+
+print_service_rules
 
 # ---- print diff -------------------------------------------------------------
 

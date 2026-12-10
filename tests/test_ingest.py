@@ -9,9 +9,10 @@ from engine import ingest
 
 DOCS = (
     "service-catalog/leads-service.md",
-    "adr-registry/leads-service/PROJ-1-ADR-001-x.md",
-    "spec-registry/leads-service/proj-2-spec.md",
+    "investigation-registry/leads-service/2026-01-01-x.md",
+    "investigation-registry/leads-service/2026-01-02-y.md",
     "templates/spec.md",                      # scaffolds are never compiled
+    "adr-registry/leads-service/OLD-ADR-001-x.md",  # ADRs live in the repos
 )
 
 
@@ -116,9 +117,9 @@ class TestWatermark(IngestCase):
     def test_pending_is_newest_first(self):
         self.make_wiki()
         self.set_day("service-catalog/leads-service.md", "2026-01-05")
-        self.set_day("spec-registry/leads-service/proj-2-spec.md", "2026-01-09")
+        self.set_day("investigation-registry/leads-service/2026-01-02-y.md", "2026-01-09")
         self.assertEqual([rel for rel, _ in ingest.plan(self.raw).pending][:2],
-                         ["spec-registry/leads-service/proj-2-spec.md",
+                         ["investigation-registry/leads-service/2026-01-02-y.md",
                           "service-catalog/leads-service.md"])
 
 
@@ -140,14 +141,14 @@ class TestSelection(IngestCase):
         self.assertIn("nothing — the wiki already covers every raw doc", ingest.render(p))
 
     def test_relative_path_under_raw(self):
-        p = ingest.plan(self.raw, "adr-registry/leads-service/PROJ-1-ADR-001-x.md")
+        p = ingest.plan(self.raw, "investigation-registry/leads-service/2026-01-01-x.md")
         self.assertEqual(p.mode, "path")
-        self.assertEqual(p.selected, ["adr-registry/leads-service/PROJ-1-ADR-001-x.md"])
+        self.assertEqual(p.selected, ["investigation-registry/leads-service/2026-01-01-x.md"])
         self.assertEqual(p.error, "")
 
     def test_absolute_path_under_raw(self):
-        p = ingest.plan(self.raw, str(self.raw / "spec-registry/leads-service/proj-2-spec.md"))
-        self.assertEqual(p.selected, ["spec-registry/leads-service/proj-2-spec.md"])
+        p = ingest.plan(self.raw, str(self.raw / "investigation-registry/leads-service/2026-01-02-y.md"))
+        self.assertEqual(p.selected, ["investigation-registry/leads-service/2026-01-02-y.md"])
 
     def test_path_outside_raw_is_rejected(self):
         (self.vault / "CLAUDE.md").write_text("# schema\n", encoding="utf-8")

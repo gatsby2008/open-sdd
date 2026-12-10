@@ -9,34 +9,31 @@ detection, OQ rules); on-demand detail lives in `agent/REFERENCE.md`.
 
 ## Rules (service invariants)
 
-Project-specific, hand-authored rules are resolved from **committed** shared locations, in order:
+Project-specific, hand-authored rules live in the committed `.agents/rules/*.md`: business rules,
+fallback behavior, architecture constraints. The same files serve every agent.
 
-1. `rules/*.md` — the neutral home (agent-agnostic). Preferred.
-2. `.claude/rules/*.md` — legacy home used by projects that predate the agent-neutral layout.
-3. `.opensdd/service-rules.md` — per-developer local rules (gitignored), plus the synced copy of
-   the shared rules written by `/sdd/start`.
-
-If any exists, load it for project-specific invariants (business rules, fallback behavior,
-architecture constraints) before changing behavior in its area.
+- Pipeline commands print them. **Outside the pipeline, read them before changing behavior.**
+- A file whose frontmatter has `paths:` applies only to the files those globs match.
+- If the work contradicts a rule, stop and ask. Never edit a rule to make the work fit.
 
 ## Service Catalog & Knowledge Base
 
-- A catalog of this service (endpoints, SQS/SNS events, integrations) lives at `docs/service-info.md`
-  when present. It is **not committed**, so it is often absent — that is normal, **not** a signal to
-  generate it. Generate or refresh it **only** when explicitly asked or when a task actually needs it
-  (it is a full-codebase scan), via `/sdd/doc-catalog` (it writes straight to the central registry — no
-  copy in the repo, no separate publish step). Treat any existing copy as possibly stale and verify
-  against code.
+- A catalog of this service (endpoints, SQS/SNS events, integrations) lives in the central registry
+  (`$OPEN_SDD_DOC_HOME/service-catalog/`), written by `/sdd/doc-catalog` — there is no copy in the repo.
+  Generate or refresh it **only** when explicitly asked or when a task actually needs it (it is a
+  full-codebase scan). Treat the catalog as possibly stale and verify against code.
 - Cross-service and cross-cutting questions ("who consumes event X?", "who calls `/api/v1/Y`?", "what
   does service Z depend on?", "why did we add the captcha bypass header?", "have we seen this bug
-  before?"): use **`/sdd/doc-ask <question>`** — the unified query over the whole registry (catalogs, ADRs,
-  specs, and investigations). It grounds every answer in the registry's `raw/` source layer and, where
+  before?"): use **`/sdd/doc-ask <question>`** — the unified query over the registry (catalogs and
+  investigations) plus this repo's ADRs and specs. It grounds every answer in the registry's `raw/` source layer and, where
   a two-layer `wiki/` exists, follows its `[[backlinks]]` for cross-cutting questions. It supersedes
   the older per-registry `*-query` commands. `$OPEN_SDD_DOC_HOME` must point at the registry's `raw/`
-  directory (default `~/.claude/` when unset); if it is empty/unset, `/sdd/doc-ask` says so.
-- Before changing behavior covered by a past decision or spec, check this service's ADRs, specs, and
-  investigations via `/sdd/doc-ask` so the change doesn't silently contradict them.
-- After adding endpoints, SQS/SNS events, Feign clients, or integrations: refresh with `/sdd/doc-catalog`.
+  directory (default `$OPEN_SDD_ROOT/.opensdd/registry` when unset); if it is empty/unset, `/sdd/doc-ask` says so.
+- Before changing behavior covered by a past decision or spec, read this repo's `docs/adr/` and
+  `docs/specs/` (and its investigations via `/sdd/doc-ask`) so the change doesn't silently contradict
+  them. Other services' ADRs and specs appear in their catalogs' **Decisions & Specs** index.
+- After an MR that adds endpoints, SQS/SNS events, Feign clients, integrations, ADRs or specs merges:
+  refresh with `/sdd/doc-catalog`.
 
 ## Core Rules
 
@@ -84,7 +81,7 @@ Do not create for:
 
 ## State
 
-- Service invariants: `rules/` → `.opensdd/service-rules.md`
+- Service invariants: `.agents/rules/`
 - Feature state: `.specwork/`
 - Prefer `.specwork/_state/*.json`
 
